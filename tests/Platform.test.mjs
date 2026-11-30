@@ -1,0 +1,79 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "vite";
+
+let server;
+let utils;
+let translate;
+let engine;
+
+before(async () => {
+    server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true } });
+    ({ utils, _T: translate } = await server.ssrLoadModule("/Platform.ts"));
+    ({ skatengine: engine } = await server.ssrLoadModule("/SkatEngine.js"));
+    const makeStorage = () => {
+        const values = new Map();
+        return {
+            getItem: key => values.get(key) ?? null,
+            setItem: (key, value) => values.set(key, value),
+            removeItem: key => values.delete(key),
+        };
+    };
+    globalThis.window = {
+        localStorage: makeStorage(),
+        sessionStorage: makeStorage(),
+        location: { origin: "http://localhost:8080" },
+    };
+    window.localStorage.setItem("locale", "de-DE");
+    globalThis.document = { documentElement: {} };
+});
+
+after(async () => {
+    await server.close();
+    delete globalThis.window;
+    delete globalThis.document;
+});
+
+test("loads the selected language and formats translations", async t => {
+    const urls = [];
+    t.mock.method(globalThis, "fetch", async url => {
+        urls.push(url);
+        return Response.json(urls.length === 1 ? "/locale/de.json" : { TURN: "Am Zug: {0}" });
+    });
+    await utils.set_locale();
+    assert.deepEqual(urls, ["/api/pwdman/locale/url/de-DE", "http://localhost:8080/locale/de.json"]);
+    assert.equal(translate("TURN", "Computer"), "Am Zug: Computer");
+    assert.equal(document.documentElement.lang, "de-DE");
+});
+
+test("reports API errors to the caller", async t => {
+    t.mock.method(globalThis, "fetch", async () => new Response("Unavailable", { status: 503, statusText: "Unavailable" }));
+    t.mock.method(console, "error", () => {});
+    const message = await new Promise(resolve => utils.fetch_api_call("/api/skat/model", undefined, () => resolve("unexpected success"), resolve));
+    assert.equal(message, "503 Unavailable");
+});
+
+test("uses a complete authenticated session, but not one awaiting a second password", () => {
+    window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "token" }));
+    assert.equal(utils.get_authentication_token(), "token");
+    window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "token", requiresPass2: true }));
+    assert.equal(utils.get_authentication_token(), undefined);
+    window.sessionStorage.removeItem("pwdman-state");
+});
+
+test("recognizes trumps for suit, grand and null games", () => {
+    const jack = { color: "Clubs", value: "Jack" };
+    const heart = { color: "Hearts", value: "Ace" };
+    assert.equal(engine.isTrump({ type: "Color", color: "Hearts" }, jack), true);
+    assert.equal(engine.isTrump({ type: "Color", color: "Hearts" }, heart), true);
+    assert.equal(engine.isTrump({ type: "Grand" }, heart), false);
+    assert.equal(engine.isTrump({ type: "Grand" }, jack), true);
+    assert.equal(engine.isTrump({ type: "Null" }, jack), false);
+});
+
+test("moves to the next active player at a four-player table", () => {
+    const players = ["A", "B", "C", "D"].map(name => ({ name }));
+    const model = { skatTable: { players, inactivePlayer: players[1] } };
+    assert.equal(engine.getNextPlayer(model, players[0]), players[2]);
+    assert.equal(engine.getNextPlayer(model, players[3]), players[0]);
+});

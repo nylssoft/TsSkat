@@ -1,12 +1,20 @@
 # TsSkat
 
-TsSkat is a browser-based Skat project scaffold built with TypeScript and Vite. The gameplay implementation will be added later.
+TsSkat is a browser-based Skat client migrated from MynaAPIServer. It supports
+playing at a multiplayer table or against two computer players.
 
 ## Development
 
-Use Node.js 24. Run `npm ci` to install dependencies and `npm start` to start the Vite development server on port 8080. The `/api` path is proxied to `http://localhost:5000` for future API integration.
+Use Node.js 24. Run `npm ci` to install dependencies and `npm start` to start the Vite development server on port 8080.
+The client requires a running MynaAPIServer: game state, rules, computer-game
+actions, translations, and optional account features are provided by its API.
+The development server proxies `/api` and `/locale` to `http://localhost:5000`; production
+hosting must route `/api` and the locale URLs returned by the API to that server.
+Registered names require an existing authenticated MynaAPIServer session on
+the same origin; the standalone client does not provide account sign-in.
 
-Run `npm run typecheck` to type-check the source and `npm run build` to generate the static site in `dist`.
+Run `npm test` for the tests, `npm run typecheck` to type-check the source and
+`npm run build` to generate the static site in `dist`.
 
 The **Build TsSkat** GitHub Actions workflow can be run manually to build the application and download the `dist` artifact.
 
