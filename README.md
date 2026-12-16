@@ -10,8 +10,12 @@ The client requires a running MynaAPIServer: game state, rules, computer-game
 actions, translations, and optional account features are provided by its API.
 The development server proxies `/api` and `/locale` to `http://localhost:5000`; production
 hosting must route `/api` and the locale URLs returned by the API to that server.
-Registered names require an existing authenticated MynaAPIServer session on
-the same origin; the standalone client does not provide account sign-in.
+Registered names require an authenticated MynaAPIServer session. When sign-in
+is needed, Skat opens TsMynaPortal at `/desktop/` in the same tab and returns
+to `/skat/` after authentication. Both applications must be deployed on the
+same origin. The signed-in account must match the requested name; otherwise
+Skat reports the mismatch without joining the table. The standalone client
+does not provide account sign-in.
 
 Run `npm test` for the tests, `npm run typecheck` to type-check the source and
 `npm run build` to generate the static site in `dist`.

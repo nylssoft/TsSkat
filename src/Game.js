@@ -1,6 +1,7 @@
 import { utils, _T } from './Platform';
 import { controls } from './Controls';
 import { skatengine } from './SkatEngine.js';
+import { matchesPortalUsername, portalLoginMessage } from './PortalLogin';
 import './Game.css';
 
 const assets = import.meta.glob('./assets/**/*.{gif,png}', { eager: true, query: '?url', import: 'default' });
@@ -47,6 +48,8 @@ export const skat = (() => {
     let imgWidth = 90;
 
     let currentUser;
+    let loginError;
+    let suppressSavedTicket = false;
     let photos = {};
     let guestMode = false;
     let reservations;
@@ -312,7 +315,7 @@ export const skat = (() => {
     };
 
     const renderTableFull = (parent, ignoreToken) => {
-        if (ignoreToken || !currentUser) {
+        if (ignoreToken || !currentUser || loginError) {
             controls.create(parent, "p", undefined, _T("INFO_TABLE_FULL"));
             controls.createButton(parent, _T("BUTTON_GUEST_VIEW"), () => window.open(gameUrl({ guest: "" }), "_blank"));
             setActive(false);
@@ -1400,8 +1403,11 @@ export const skat = (() => {
                 }
                 else {
                     renderLogin(divMain);
-                    controls.createDiv(divMain, "error").id = "login-error-id";
                 }
+                const error = controls.createDiv(divMain, "error");
+                error.id = "login-error-id";
+                error.setAttribute("role", "alert");
+                if (loginError) error.textContent = loginError;
                 renderFooter(divMain);
             }
         }
@@ -1440,9 +1446,14 @@ export const skat = (() => {
             handleError);
     };
 
-    const login = (name) => {
+    const login = (name, fromPortal = false) => {
         let token = utils.get_authentication_token();
         if (!name || name.length == 0 || !token) {
+            if (fromPortal) {
+                loginError = portalLoginMessage("missingSession", utils.get_locale());
+                render();
+                return;
+            }
             utils.replace_window_location(gameUrl());
             return;
         }
@@ -1460,10 +1471,25 @@ export const skat = (() => {
                 }
                 if (loginModel && loginModel.ticket && loginModel.ticket.length > 0) {
                     setTicket(loginModel.ticket);
+                    if (fromPortal) suppressSavedTicket = false;
+                }
+                else if (fromPortal) {
+                    loginError = portalLoginMessage("noTicket", utils.get_locale());
+                    render();
+                    return;
+                }
+                if (fromPortal) {
+                    render();
+                    return;
                 }
                 utils.replace_window_location(gameUrl());
             },
             (errMsg) => {
+                if (fromPortal) {
+                    loginError = _T(errMsg);
+                    render();
+                    return;
+                }
                 handleError(errMsg);
             });
     };
@@ -1475,11 +1501,27 @@ export const skat = (() => {
             utils.debug("DEBUG enabled.");
         }
         embedded = params.has("embedded");
+        if (params.has("portal-login")) {
+            window.history.replaceState(null, "", gameUrl());
+            suppressSavedTicket = true;
+            const name = utils.get_session_storage("skat-portal-login-name");
+            utils.remove_session_storage("skat-portal-login-name");
+            if (!name || !currentUser || !utils.get_authentication_token()) {
+                loginError = portalLoginMessage("missingSession", utils.get_locale());
+            }
+            else if (!matchesPortalUsername(name, currentUser.name)) {
+                loginError = portalLoginMessage("wrongAccount", utils.get_locale());
+            }
+            else {
+                login(name, true);
+                return;
+            }
+        }
         if (params.has("login")) {
             login(params.get("login"));
             return;
         }
-        ticket = !computerGame ? getTicket() : undefined;
+        ticket = !computerGame && !suppressSavedTicket ? getTicket() : undefined;
         if (params.has("result") || params.has("results")) {
             showResultInWindow = true;
             const parent = document.body;
@@ -1801,6 +1843,7 @@ export const skat = (() => {
     const btnLogin_click = () => {
         const name = inputUsername.value.trim();
         if (name.length > 0) {
+            loginError = undefined;
             let token = utils.get_authentication_token();
             if (!token) {
                 token = "";
@@ -1819,18 +1862,20 @@ export const skat = (() => {
                     }
                     if (loginModel) {
                         if (loginModel.isAuthenticationRequired) {
-                            document.getElementById("login-error-id").textContent = "Authentication is required to play with this name.";
-                            enablePollState();
+                            utils.set_session_storage("skat-portal-login-name", name);
+                            utils.set_window_location(`/desktop/?return=skat&username=${encodeURIComponent(name)}`);
                             return;
                         }
                         else if (loginModel.ticket && loginModel.ticket.length > 0) {
                             setTicket(loginModel.ticket);
+                            suppressSavedTicket = false;
                         }
                     }
                     render();
                 },
                 (errMsg) => {
-                    document.getElementById("login-error-id").textContent = _T(errMsg);
+                    loginError = _T(errMsg);
+                    document.getElementById("login-error-id").textContent = loginError;
                     enablePollState();
                 });
         }
