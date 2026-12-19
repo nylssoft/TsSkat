@@ -77,3 +77,37 @@ test("moves to the next active player at a four-player table", () => {
     assert.equal(engine.getNextPlayer(model, players[0]), players[2]);
     assert.equal(engine.getNextPlayer(model, players[3]), players[0]);
 });
+
+test("bids when a strong hand supports the next legal value", () => {
+    const cards = ["Clubs", "Spades", "Hearts", "Diamonds"].map(color => ({ color, value: "Jack" }));
+    cards.push(...["Clubs", "Spades", "Hearts", "Diamonds"].map(color => ({ color, value: "Ace" })));
+    const model = {
+        skatTable: {
+            cards,
+            currentBidValue: 0,
+            actions: [{ name: "Bid" }, { name: "PassBid" }]
+        }
+    };
+    assert.equal(engine.chooseComputerBidAction(model), "Bid");
+});
+
+test("chooses a playable contract and rejects unsupported bid actions", () => {
+    const cards = ["Clubs", "Spades", "Hearts", "Diamonds"].map(color => ({ color, value: "Jack" }));
+    cards.push(...["Clubs", "Spades", "Hearts", "Diamonds"].map(color => ({ color, value: "Ace" })));
+    const game = engine.chooseComputerGame({ skatTable: { cards, currentBidValue: 0 } });
+    assert.ok(["Grand", "Color"].includes(game.type));
+    if (game.type == "Color") assert.ok(["Clubs", "Spades", "Hearts", "Diamonds"].includes(game.color));
+    assert.equal(engine.chooseComputerBidAction({ skatTable: { cards, actions: [] } }), undefined);
+});
+
+test("discards a dangerous high card in Null and preserves trumps in a suit game", () => {
+    const ace = { color: "Hearts", value: "Ace", orderNumber: 7 };
+    const lowCard = { color: "Diamonds", value: "Digit7", orderNumber: 0 };
+    const nullModel = { skatTable: { gamePlayer: { game: { type: "Null" } }, cards: [ace, lowCard], playableCards: [ace, lowCard] } };
+    assert.equal(engine.chooseComputerDiscardCard(nullModel), ace);
+
+    const jack = { color: "Clubs", value: "Jack", orderNumber: 28 };
+    const sideLowCard = { color: "Diamonds", value: "Digit7", orderNumber: 0 };
+    const suitModel = { skatTable: { gamePlayer: { game: { type: "Color", color: "Hearts" } }, cards: [jack, sideLowCard], playableCards: [jack, sideLowCard] } };
+    assert.equal(engine.chooseComputerDiscardCard(suitModel), sideLowCard);
+});

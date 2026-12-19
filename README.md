@@ -1,7 +1,35 @@
 # TsSkat
 
 TsSkat is a browser-based Skat client migrated from MynaAPIServer. It supports
-playing at a multiplayer table or against two computer players.
+playing at a multiplayer table or against two computer players. The client
+version is displayed at the bottom of the screen and comes from `package.json`.
+The computer players use hand-based bidding and can declare and play their own
+contracts. Bidding accepts some riskier suit and Null hands, weighing trump control and
+point-taking potential; it does not guarantee a win. The bid limit does not
+assume Schneider or favorable cards in the unseen skat. Contract selection
+favors long trump suits and estimates the defenders' tricks and points for Grand.
+The computer re-evaluates its contract after picking up the skat, before discarding.
+For suit and Grand games it favors securing vulnerable point cards, such as a
+side-suit ten without its ace, while retaining protected tens and strong trumps.
+Contract selection uses the same sequential discard heuristic. Null uses a
+separate high-card discard strategy. These estimates are heuristics, not
+guaranteed game outcomes.
+Declarers use a separate trick-taking strategy for suit and Grand games.
+When leading, they favor drawing trumps if their trump holding is likely longer
+than either opponent's, while considering the risk to high-point cards. When
+opponents have no trumps left, drawing trumps is no longer prioritized. Null
+players instead try to avoid tricks.
+
+During a computer game, the client records successful plays in order with the
+player's name, and infers void suits and trumps from failures to follow suit.
+For suit and Grand games it samples 128 possible unseen deals, respecting hand
+sizes, observed voids and the unknown skat, to estimate the risk that an
+opponent can beat the current trick. Only a computer declarer knows its own
+discards. This estimate influences both sides' existing point-card and trick
+heuristics; it is not a prediction of the final score or the chance of reaching
+61 points. When the observed history is incomplete or inconsistent, the
+client logs a warning and uses the existing heuristics without a probability
+estimate. Memory is reset for each new round and is held in the running client.
 
 ## Development
 

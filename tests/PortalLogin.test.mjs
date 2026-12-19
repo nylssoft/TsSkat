@@ -1,5 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "vite";
 
@@ -79,6 +80,8 @@ test("registered name redirects, resumes only for the matching account, and repo
     utils.fetch_photo = () => {};
     window.localStorage.setItem("locale", "en");
     skat.renderInit();
+    const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+    assert.equal(find(document.body, element => element.className === "app-version").textContent, `HEADER_SKAT ${version}`);
     find(document.body, element => element.id === "username-id").value = ` ${requestedName} `;
     find(document.body, element => element.textContent === "BUTTON_LOGIN").listeners.click();
     assert.equal(window.location.pathname, "/desktop/");
