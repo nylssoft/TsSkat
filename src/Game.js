@@ -59,6 +59,9 @@ export const skat = (() => {
     let computerGame = false;
     let computerInternalState;
     let computerActionCount = 0;
+    let computerContractPlayer;
+    let computerSkatPickedUp = false;
+    let computerContractFinalized = false;
 
     // helper
 
@@ -985,8 +988,9 @@ export const skat = (() => {
     };
 
     const renderFooter = (parent) => {
-        if (embedded) return;
         let div = controls.createDiv(parent);
+        controls.create(div, "span", "app-version", `${_T("HEADER_SKAT")} ${APP_VERSION}`);
+        if (embedded) return;
         if (ticket || computerGame) {
             controls.createButton(div, _T("BUTTON_LEAVE_TABLE"), btnLogout_click, "Logout", "logout-button");
         }
@@ -1372,9 +1376,7 @@ export const skat = (() => {
         model = m;
         if (computerGame && model) {
             computerInternalState = model.internalState;
-            if (model.skatTable && model.skatTable.currentPlayer && model.skatTable.currentPlayer.name != getCurrentUsername()) {
-                computerActionCount = 100;
-            }
+            computerActionCount = model.skatTable?.currentPlayer && model.skatTable.currentPlayer.name != getCurrentUsername() ? 100 : 0;
         }
         setState(model.state);
         controls.removeAllChildren(document.body);
@@ -1591,6 +1593,9 @@ export const skat = (() => {
     const onStartComputerGame = () => {
         computerGame = true;
         computerActionCount = 0;
+        computerContractPlayer = undefined;
+        computerSkatPickedUp = false;
+        computerContractFinalized = false;
         computerInternalState = undefined;
         skatengine.initComputerPlayModel(getCurrentUsername());
         disablePollState();
@@ -1610,7 +1615,7 @@ export const skat = (() => {
     };
 
     const onComputerAction = () => {
-        if (!computerGame || !computerInternalState || !model || !model.skatTable || !model.skatTable.currentPlayer) return;
+        if (!computerGame || !computerInternalState || !model || !model.skatTable || !model.skatTable.currentPlayer || model.skatTable.currentPlayer.name == getCurrentUsername()) return;
         utils.fetch_api_call("/api/skat/computer/model",
             {
                 method: "POST",
@@ -1621,29 +1626,107 @@ export const skat = (() => {
                 if (utils.is_debug()) {
                     utils.debug("COMPUTER MODEL RETRIEVED (onComputerAction).");
                 }
+                if (!m.skatTable?.currentPlayer || m.skatTable.currentPlayer.name == getCurrentUsername()) return;
                 if (!m.skatTable.gameStarted) {
                     if (!m.skatTable.gameEnded) {
-                        if (m.skatTable.actions.length > 0) {
-                            const idx = skatengine.getRandom(0, m.skatTable.actions.length - 1);
-                            const action = m.skatTable.actions[idx].name;
+                        const currentPlayerName = m.skatTable.currentPlayer.name;
+                        const submitAction = action => {
                             utils.fetch_api_call("/api/skat/computer/bid",
                                 {
                                     method: "POST",
                                     headers: { "Accept": "application/json", "Content-Type": "application/json" },
-                                    body: JSON.stringify({ Action: action, CurrentPlayerName: m.skatTable.currentPlayer.name, InternalState: m.internalState, IsHumanPlayer: false })
+                                    body: JSON.stringify({ Action: action, CurrentPlayerName: currentPlayerName, InternalState: m.internalState })
                                 },
                                 (internalState) => {
-                                    if (utils.is_debug()) utils.debug("COMPUTER BID OR ACTION.");
                                     computerInternalState = internalState;
                                     render();
                                 },
                                 handleError);
+                        };
+                        const gamePlayer = m.skatTable.gamePlayer;
+                        if (!gamePlayer) {
+                            const action = skatengine.chooseComputerBidAction(m);
+                            if (action) submitAction(action);
+                        }
+                        else if (gamePlayer.name == currentPlayerName) {
+                            if (computerContractPlayer != gamePlayer.name) {
+                                const game = skatengine.chooseComputerGame(m);
+                                utils.fetch_api_call("/api/skat/computer/game",
+                                    {
+                                        method: "POST",
+                                        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+                                        body: JSON.stringify({ GameModel: game, CurrentPlayerName: currentPlayerName, InternalState: m.internalState })
+                                    },
+                                    (internalState) => {
+                                        computerContractPlayer = gamePlayer.name;
+                                        computerInternalState = internalState;
+                                        render();
+                                    },
+                                    handleError);
+                            }
+                            else if (!m.skatTable.skatTaken && m.skatTable.actions.some(action => action.name == "TakeSkat")) {
+                                submitAction("TakeSkat");
+                            }
+                            else if (m.skatTable.skatTaken && !computerSkatPickedUp && m.skatTable.skat.length > 0) {
+                                const card = skatengine.chooseComputerPickupCard(m);
+                                utils.fetch_api_call("/api/skat/computer/pickupskat",
+                                    {
+                                        method: "POST",
+                                        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+                                        body: JSON.stringify({ Card: card.orderNumber, CurrentPlayerName: currentPlayerName, InternalState: m.internalState })
+                                    },
+                                    (internalState) => {
+                                        computerSkatPickedUp = m.skatTable.skat.length == 1;
+                                        computerInternalState = internalState;
+                                        render();
+                                    },
+                                    handleError);
+                            }
+                            else if (m.skatTable.skatTaken && computerSkatPickedUp && !computerContractFinalized) {
+                                const game = skatengine.chooseComputerGame(m);
+                                utils.fetch_api_call("/api/skat/computer/game",
+                                    {
+                                        method: "POST",
+                                        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+                                        body: JSON.stringify({ GameModel: game, CurrentPlayerName: currentPlayerName, InternalState: m.internalState })
+                                    },
+                                    (internalState) => {
+                                        computerContractFinalized = true;
+                                        computerInternalState = internalState;
+                                        render();
+                                    },
+                                    handleError);
+                            }
+                            else if (m.skatTable.skatTaken && computerSkatPickedUp && m.skatTable.playableCards.length > 0) {
+                                const card = skatengine.chooseComputerDiscardCard(m);
+                                utils.fetch_api_call("/api/skat/computer/playcard",
+                                    {
+                                        method: "POST",
+                                        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+                                        body: JSON.stringify({ Card: card.orderNumber, CurrentPlayerName: currentPlayerName, InternalState: m.internalState })
+                                    },
+                                    (internalState) => {
+                                        skatengine.storeComputerDiscard(currentPlayerName, card);
+                                        computerInternalState = internalState;
+                                        render();
+                                    },
+                                    handleError);
+                            }
+                            else if (m.skatTable.actions.some(action => action.name == "StartGame")) {
+                                submitAction("StartGame");
+                            }
+                            else {
+                                handleError("Unexpected computer declarer state");
+                            }
+                        }
+                        else if (m.skatTable.actions.length > 0) {
+                            const action = skatengine.chooseComputerBidAction(m);
+                            if (action) submitAction(action);
                         }
                     }
                 }
                 else if (!m.skatTable.gameEnded) {
                     if (m.skatTable.canCollectStitch) {
-                        skatengine.collectComputerPlayStitch(m.skatTable.currentPlayer.name);
                         utils.fetch_api_call("/api/skat/computer/collectstitch",
                             {
                                 method: "POST",
@@ -1652,6 +1735,7 @@ export const skat = (() => {
                             },
                             (internalState) => {
                                 if (utils.is_debug()) utils.debug("COMPUTER COLLECT STITCH.");
+                                skatengine.collectComputerPlayStitch(m.skatTable.currentPlayer.name);
                                 computerInternalState = internalState;
                                 render();
                             },
@@ -1660,7 +1744,6 @@ export const skat = (() => {
                     }
                     if (m.skatTable.playableCards.length > 0) {
                         const card = skatengine.chooseComputerPlayCard(m, m.skatTable.currentPlayer.name);
-                        skatengine.storeComputerPlayCard(m, m.skatTable.currentPlayer.name, card);
                         utils.fetch_api_call("/api/skat/computer/playcard",
                             {
                                 method: "POST",
@@ -1669,6 +1752,7 @@ export const skat = (() => {
                             },
                             (internalState) => {
                                 if (utils.is_debug()) utils.debug("COMPUTER PLAY CARD.");
+                                skatengine.storeComputerPlayCard(m, m.skatTable.currentPlayer.name, card);
                                 computerInternalState = internalState;
                                 render();
                             },
@@ -1883,7 +1967,6 @@ export const skat = (() => {
 
     const btnStartGame_click = () => {
         if (computerGame) {
-            skatengine.initComputerPlayModel(getCurrentUsername());
             utils.fetch_api_call("/api/skat/computer/newgame",
                 {
                     method: "POST",
@@ -1892,6 +1975,10 @@ export const skat = (() => {
                 },
                 (internalState) => {
                     if (utils.is_debug()) utils.debug("COMPUTER NEW GAME.");
+                    computerContractPlayer = undefined;
+                    computerSkatPickedUp = false;
+                    computerContractFinalized = false;
+                    skatengine.initComputerPlayModel(getCurrentUsername());
                     computerInternalState = internalState;
                     render();
                 },
@@ -2105,7 +2192,7 @@ export const skat = (() => {
                     {
                         method: "POST",
                         headers: { "Accept": "application/json", "Content-Type": "application/json" },
-                        body: JSON.stringify({ Action: action, CurrentPlayerName: getCurrentUsername(), InternalState: computerInternalState, IsHumanPlayer: true })
+                        body: JSON.stringify({ Action: action, CurrentPlayerName: getCurrentUsername(), InternalState: computerInternalState })
                     },
                     (internalState) => {
                         if (utils.is_debug()) utils.debug("COMPUTER BID (btnAction_click).");
@@ -2145,15 +2232,17 @@ export const skat = (() => {
         if (!found) return;
         document.body.style.cursor = "wait";
         if (computerGame) {
-            skatengine.storeComputerPlayCard(model, getCurrentUsername(), card);
+            const previousModel = model;
+            const playerName = getCurrentUsername();
             utils.fetch_api_call("/api/skat/computer/playcard",
                 {
                     method: "POST",
                     headers: { "Accept": "application/json", "Content-Type": "application/json" },
-                    body: JSON.stringify({ Card: card.orderNumber, CurrentPlayerName: getCurrentUsername(), InternalState: computerInternalState })
+                    body: JSON.stringify({ Card: card.orderNumber, CurrentPlayerName: playerName, InternalState: computerInternalState })
                 },
                 (internalState) => {
                     if (utils.is_debug()) utils.debug("COMPUTER PLAY CARD (btnPlayerCard_click).");
+                    skatengine.storeComputerPlayCard(previousModel, playerName, card);
                     computerInternalState = internalState;
                     render();
                     document.body.style.cursor = "default";
@@ -2226,15 +2315,16 @@ export const skat = (() => {
         disablePollState();
         document.body.style.cursor = "wait";
         if (computerGame) {
-            skatengine.collectComputerPlayStitch(getCurrentUsername());
+            const playerName = getCurrentUsername();
             utils.fetch_api_call("/api/skat/computer/collectstitch",
                 {
                     method: "POST",
                     headers: { "Accept": "application/json", "Content-Type": "application/json" },
-                    body: JSON.stringify({ CurrentPlayerName: getCurrentUsername(), InternalState: computerInternalState })
+                    body: JSON.stringify({ CurrentPlayerName: playerName, InternalState: computerInternalState })
                 },
                 (internalState) => {
                     if (utils.is_debug()) utils.debug("COMPUTER COLLECT STITCH (btnStitchCard_click).");
+                    skatengine.collectComputerPlayStitch(playerName);
                     computerInternalState = internalState;
                     render();
                     document.body.style.cursor = "default";
@@ -2294,7 +2384,7 @@ export const skat = (() => {
                     {
                         method: "POST",
                         headers: { "Accept": "application/json", "Content-Type": "application/json" },
-                        body: JSON.stringify({ Action: "StartGame", CurrentPlayerName: getCurrentUsername(), InternalState: computerInternalState, IsHumanPlayer: true })
+                        body: JSON.stringify({ Action: "StartGame", CurrentPlayerName: getCurrentUsername(), InternalState: computerInternalState })
                     },
                     (internalState) => {
                         if (utils.is_debug()) utils.debug("COMPUTER BID (start game).");

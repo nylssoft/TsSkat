@@ -46,6 +46,12 @@ h1 {
     margin: 0pt;
 }
 
+.app-version {
+    color: white;
+    font-size: 10pt;
+    margin-right: 10pt;
+}
+
 caption {
     margin-top: 5pt;
     margin-bottom: 5pt;
