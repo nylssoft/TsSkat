@@ -1,6 +1,6 @@
 {
   "name": "tsskat",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A TypeScript Skat game",
   "private": true,
   "scripts": {
@@ -12,6 +12,9 @@
   "keywords": [],
   "author": "Niels Stockfleth",
   "license": "GPL-3.0-only",
+  "dependencies": {
+    "bootstrap": "^5.3.7"
+  },
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^7.0.6"

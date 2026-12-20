@@ -2,6 +2,8 @@ import { utils, _T } from './Platform';
 import { controls } from './Controls';
 import { skatengine } from './SkatEngine.js';
 import { matchesPortalUsername, portalLoginMessage } from './PortalLogin';
+import { gameModeMessage } from './GameMode';
+import 'bootstrap/dist/css/bootstrap.min.css';
 import './Game.css';
 
 const assets = import.meta.glob('./assets/**/*.{gif,png}', { eager: true, query: '?url', import: 'default' });
@@ -40,6 +42,10 @@ export const skat = (() => {
     let logoutClicked = false;
     let letsStartClicked = false;
     let specialSortOption = true;
+    let multiplayerSelected = false;
+    let optionsOpen;
+    let optionsRound;
+    let optionsPlaying;
     let showReservations = false;
     let showResultInWindow = false;
     let currentSkatResultId;
@@ -69,7 +75,7 @@ export const skat = (() => {
         console.error(_T(errMsg));
         let error = document.getElementById("skat-api-error");
         if (!error) {
-            error = controls.create(document.body, "p", "error");
+            error = controls.create(document.body, "p", "text-warning mt-3");
             error.id = "skat-api-error";
             error.setAttribute("role", "alert");
         }
@@ -307,6 +313,32 @@ export const skat = (() => {
 
     // rendering
 
+    const createTable = (parent) => {
+        const container = controls.createDiv(parent, "table-responsive");
+        return controls.create(container, "table", "table table-striped table-bordered align-middle caption-top");
+    };
+
+    const createDialog = (title, onClose) => {
+        const dialog = controls.create(document.body, "dialog", "col-11 col-md-8 col-lg-6 border-0 rounded p-3 bg-body text-body");
+        dialog.setAttribute("aria-label", title);
+        dialog.addEventListener("cancel", event => {
+            event.preventDefault();
+            onClose();
+        });
+        dialog.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                onClose();
+            }
+        });
+        const header = controls.createDiv(dialog, "d-flex align-items-center justify-content-between gap-2 mb-3");
+        controls.create(header, "h2", "h5 mb-0", title);
+        const close = controls.createButton(header, _T("BUTTON_BACK"), onClose, undefined, "btn btn-outline-secondary");
+        close.setAttribute("aria-label", _T("BUTTON_BACK"));
+        dialog.showModal();
+        return dialog;
+    };
+
     const draw = () => {
         window.requestAnimationFrame(draw);
         if (computerGame && computerActionCount > 0) {
@@ -335,34 +367,32 @@ export const skat = (() => {
         }
     };
 
-    const renderUserList = (parent) => {
+    const renderUserList = (parent, showPlayers = true) => {
         if (!embedded) {
-            helpDiv = controls.createDiv(document.body);
             let title = currentUser ? `${currentUser.name} - ${_T("HEADER_SKAT")}` : _T("HEADER_SKAT");
-            const h1 = controls.create(parent, "h1", undefined, title);
-            const helpImg = controls.createImg(h1, "help-button", 24, 24, asset("buttons/help.png"), _T("BUTTON_HELP"));
-            helpImg.addEventListener("click", () => onUpdateHelp(true));
+            const header = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mb-3");
+            controls.create(header, "h1", "h4 mb-0 me-auto text-break", title);
+            controls.createImageButton(header, _T("BUTTON_HELP"), () => onUpdateHelp(true), asset("buttons/help.png"), 24);
             const token = utils.get_authentication_token();
             if (token) {
-                const imgResults = controls.createImg(parent, "results-img-open", 32, 32, asset("buttons/games-card_game.png"), _T("BUTTON_GAME_RESULTS"));
-                imgResults.addEventListener("click", () => dispatchShowResults());
+                controls.createImageButton(header, _T("BUTTON_GAME_RESULTS"), () => dispatchShowResults(), asset("buttons/games-card_game.png"), 32);
             }
             if (currentUser && currentUser.photo) {
-                controls.createImg(parent, "header-profile-photo", 32, 32, currentUser.photo, _T("BUTTON_PROFILE"));
+                controls.createImg(header, "rounded-circle", 32, 32, currentUser.photo, _T("BUTTON_PROFILE"));
             }
         }
-        let divInfoImages = controls.createDiv(parent, "infoimages");
-        controls.createImg(divInfoImages, "card-img", imgWidth, imgHeight, asset("skat/28.gif"), `${_T("TEXT_CLUBS")} ${_T("TEXT_JACK")}`);
-        controls.createImg(divInfoImages, "card-img", imgWidth, imgHeight, asset("skat/20.gif"), `${_T("TEXT_SPADES")} ${_T("TEXT_JACK")}`);
-        controls.createImg(divInfoImages, "card-img", imgWidth, imgHeight, asset("skat/12.gif"), `${_T("TEXT_HEARTS")} ${_T("TEXT_JACK")}`);
-        controls.createImg(divInfoImages, "card-img", imgWidth, imgHeight, asset("skat/04.gif"), `${_T("TEXT_DIAMONDS")} ${_T("TEXT_JACK")}`);
-        if (model.allUsers.length > 0) {
+        let divInfoImages = controls.createDiv(parent, "d-flex flex-wrap gap-1 mb-3");
+        controls.createImg(divInfoImages, "playing-card", imgWidth, imgHeight, asset("skat/28.gif"), `${_T("TEXT_CLUBS")} ${_T("TEXT_JACK")}`);
+        controls.createImg(divInfoImages, "playing-card", imgWidth, imgHeight, asset("skat/20.gif"), `${_T("TEXT_SPADES")} ${_T("TEXT_JACK")}`);
+        controls.createImg(divInfoImages, "playing-card", imgWidth, imgHeight, asset("skat/12.gif"), `${_T("TEXT_HEARTS")} ${_T("TEXT_JACK")}`);
+        controls.createImg(divInfoImages, "playing-card", imgWidth, imgHeight, asset("skat/04.gif"), `${_T("TEXT_DIAMONDS")} ${_T("TEXT_JACK")}`);
+        if (showPlayers && model.allUsers.length > 0) {
             controls.create(parent, "p", undefined, _T("INFO_PLAYERS_AT_TABLE"));
-            let ul = controls.create(parent, "ul");
+            let ul = controls.create(parent, "ul", "list-unstyled");
             let idx = 1;
             model.allUsers.forEach((user) => {
-                let li = controls.create(ul, "li");
-                let img = controls.createImg(li, "player-img", 45, 45, undefined, user.name);
+                let li = controls.create(ul, "li", "d-flex align-items-center gap-2 mb-2 text-break");
+                let img = controls.createImg(li, "rounded-circle", 45, 45, undefined, user.name);
                 let photo = photos[user.name.toLowerCase()];
                 if (!photo) {
                     photo = asset(`skat/profiles/default${idx}.png`) || asset("skat/profiles/default1.png");
@@ -381,7 +411,7 @@ export const skat = (() => {
                 else {
                     img.src = photo;
                 }
-                controls.create(li, "span", undefined, user.name).style.marginLeft = "10pt";
+                controls.create(li, "span", undefined, user.name);
                 idx++;
             });
         }
@@ -389,13 +419,15 @@ export const skat = (() => {
 
     const renderReservations = (parent) => {
         if (!showReservations || !reservations) return;
-        let divReservations = controls.createDiv(parent, "layout-reservations");
+        let divReservations = createDialog(_T("INFO_TABLE_RESERVATIONS"), () => {
+            showReservations = false;
+            render();
+        });
         let divPage = controls.createDiv(divReservations);
-        let divHeader = controls.createDiv(divPage, "reservation-header");
+        let divHeader = controls.createDiv(divPage, "d-flex flex-wrap align-items-center gap-2 mb-3");
         divHeader.textContent = _T("INFO_TABLE_RESERVATIONS");
         if (currentUser) {
-            let imgAdd = controls.createImg(divHeader, "reservation-img", 32, 32, asset("buttons/list-add-4.png"), _T("BUTTON_ADD_RESERVATION"));
-            imgAdd.addEventListener("click", () => btnReserve_click(divReservations));
+            controls.createImageButton(divHeader, _T("BUTTON_ADD_RESERVATION"), () => btnReserve_click(divPage), asset("buttons/list-add-4.png"), 32);
         }
         reservations.forEach(r => {
             let dd = new Date(r.reservedUtc);
@@ -404,10 +436,8 @@ export const skat = (() => {
             let txt = `${daystr} ${dd.getHours()}-${h} ${r.players.join(", ")}`;
             let divReservation = controls.create(divPage, "p", undefined, txt);
             if (currentUser && (currentUser.name == r.reservedBy || currentUser.roles.includes("skatadmin"))) {
-                let imgRemove = controls.createImg(divReservation, "reservation-img", 32, 32, asset("buttons/list-remove-4.png"), _T("BUTTON_CANCEL_RESERVATION"));
-                imgRemove.id = `imgremove-${r.id}`;
-                imgRemove.addEventListener("click", (elem) => {
-                    const reservationId = elem.target.id.substring(10);
+                controls.createImageButton(divReservation, _T("BUTTON_CANCEL_RESERVATION"), () => {
+                    const reservationId = r.id;
                     let token = utils.get_authentication_token();
                     disablePollState();
                     utils.fetch_api_call("/api/skat/reservation",
@@ -421,7 +451,7 @@ export const skat = (() => {
                             btnShowReservations_click();
                         },
                         handleError);
-                });
+                }, asset("buttons/list-remove-4.png"), 32);
             }
         });
         controls.createButton(divPage, _T("BUTTON_OK"), () => {
@@ -436,18 +466,18 @@ export const skat = (() => {
         let date = new Date(year, month);
         let firstDay = (date.getDay() + 6) % 7;
         let daysInMonth = 32 - new Date(year, month, 32).getDate();
-        let table = controls.create(parent, "table");
+        let table = createTable(parent);
         let caption = controls.create(table, "caption");
         controls.createSpan(caption, undefined, utils.format_date(date, { year: "numeric", month: "long" }));
         if (today.getMonth() < month) {
             controls.createImageButton(caption, _T("BUTTON_PREV_MONTH"),
                 () => btnPreviousMonth_click(parent, year, month),
-                asset("buttons/arrow-left-2.png"), 16, "reservation-transparent");
+                asset("buttons/arrow-left-2.png"), 16);
         }
         if (today.getMonth() == month) {
             controls.createImageButton(caption, _T("BUTTON_NEXT_MONTH"),
                 () => btnNextMonth_click(parent, year, month),
-                asset("buttons/arrow-right-2.png"), 16, "reservation-transparent");
+                asset("buttons/arrow-right-2.png"), 16);
         }
         let theader = controls.create(table, "thead");
         let tr = controls.create(theader, "tr");
@@ -503,7 +533,7 @@ export const skat = (() => {
         controls.removeAllChildren(parent);
         let dd = new Date(Date.UTC(year, month, day));
         let dt = utils.format_date(dd, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
-        let captionDiv = controls.createDiv(parent, "reservation-calendar-caption");
+        let captionDiv = controls.createDiv(parent, "mb-3 fw-semibold");
         captionDiv.textContent = `${dt}`;
         let freeTimes = getFreeReservationTimes(dd);
         let options = [];
@@ -511,14 +541,14 @@ export const skat = (() => {
             options.push({ name: _T("OPTION_TIME_1", h), value: `${h}` });
         });
         let timeDiv = controls.createDiv(parent);
-        let timeLabel = controls.createLabel(timeDiv, "reservation-label", _T("LABEL_TIME"));
+        let timeLabel = controls.createLabel(timeDiv, "form-label", _T("LABEL_TIME"));
         timeLabel.htmlFor = "reservation-hour-id";
-        let selectHour = controls.createSelect(timeDiv, "reservation-hour-id", "reservation-select", options);
+        let selectHour = controls.createSelect(timeDiv, "reservation-hour-id", "form-select mb-3", options);
         selectHour.value = undefined;
         let durationDiv = controls.createDiv(parent);
-        let durationLabel = controls.createLabel(durationDiv, "reservation-label", _T("LABEL_DURATION"));
+        let durationLabel = controls.createLabel(durationDiv, "form-label", _T("LABEL_DURATION"));
         durationLabel.htmlFor = "reservation-duration-id";
-        let selectDuration = controls.createSelect(durationDiv, "reservation-duration-id", "reservation-select", []);
+        let selectDuration = controls.createSelect(durationDiv, "reservation-duration-id", "form-select mb-3", []);
         selectHour.addEventListener("change", (elem) => {
             controls.removeAllChildren(selectDuration);
             let durations = freeTimes[elem.target.value];
@@ -536,9 +566,9 @@ export const skat = (() => {
         });
         for (let playerIdx = 1; playerIdx <= 4; playerIdx++) {
             let playerDiv = controls.createDiv(parent);
-            let playerLabel = controls.createLabel(playerDiv, "reservation-label", _T("LABEL_PLAYER_1", playerIdx));
+            let playerLabel = controls.createLabel(playerDiv, "form-label", _T("LABEL_PLAYER_1", playerIdx));
             playerLabel.htmlFor = `reservation-player${playerIdx}-id`;
-            let playerInput = controls.createInputField(playerDiv, _T("TEXT_PLAYER_1", playerIdx), undefined, "reservation-input", 20, 32);
+            let playerInput = controls.createInputField(playerDiv, _T("TEXT_PLAYER_1", playerIdx), undefined, "form-control mb-3", 20, 32);
             playerInput.id = `reservation-player${playerIdx}-id`;
             if (playerIdx == 1) {
                 playerInput.value = currentUser.name;
@@ -576,48 +606,67 @@ export const skat = (() => {
                 });
         });
         controls.createButton(parent, _T("BUTTON_BACK"), () => renderCalendar(parent, month, year));
-        controls.createDiv(parent, "error").id = "reserve-error-id";
+        const error = controls.createDiv(parent, "text-warning mt-3");
+        error.id = "reserve-error-id";
+        error.setAttribute("role", "alert");
     };
 
     const setActive = (isActive) => {
         if (embedded) return;
-        document.body.className = isActive ? "active-background" : "inactive-background";
+        document.body.className = `bg-success ${isActive ? "bg-opacity-75" : "bg-opacity-25"} text-body p-2 p-md-3`;
     };
 
     const renderLogin = (parent) => {
         setActive(true);
         if (!currentUser) {
             controls.create(parent, "p", undefined, _T("INFO_YOU_CAN_PLAY"));
-            let label = controls.createLabel(parent, undefined, _T("LABEL_NAME"));
+            const login = controls.createDiv(parent, "row g-2 align-items-end mb-3");
+            const field = controls.createDiv(login, "col-12 col-sm-6 col-lg-4");
+            let label = controls.createLabel(field, "form-label", _T("LABEL_NAME"));
             label.htmlFor = "username-id";
-            inputUsername = controls.createInputField(parent, _T("TEXT_NAME"), btnLogin_click, "username-input", 20, 32);
+            inputUsername = controls.createInputField(field, _T("TEXT_NAME"), btnLogin_click, "form-control", 20, 32);
             inputUsername.placeholder = _T("TEXT_NAME");
             inputUsername.id = "username-id";
             if (!utils.is_mobile()) {
                 inputUsername.focus();
             }
-            controls.createButton(parent, _T("BUTTON_LOGIN"), btnLogin_click);
-            if (!showReservations) {
-                const divReservations = controls.createDiv(parent);
-                controls.createButton(divReservations, _T("BUTTON_RESERVATIONS"), () => btnShowReservations_click());
-            }
+            controls.createButton(controls.createDiv(login, "col-12 col-sm-auto"), _T("BUTTON_LOGIN"), btnLogin_click);
         }
         else {
-            let parentdiv = controls.create(parent, "p");
+            let parentdiv = controls.createDiv(parent);
             controls.create(parentdiv, "p", undefined, _T("INFO_YOU_CAN_PLAY_1", currentUser.name));
-            inputUsername = controls.createInputField(parentdiv, _T("TEXT_NAME"), btnLogin_click, "hide", 20, 32);
+            inputUsername = controls.createInputField(parentdiv, _T("TEXT_NAME"), btnLogin_click, "d-none", 20, 32);
             inputUsername.value = currentUser.name;
             controls.createButton(parentdiv, _T("BUTTON_PLAY_WITH"), btnLogin_click);
-            if (!showReservations) {
-                controls.createButton(parent, _T("BUTTON_RESERVATIONS"), () => btnShowReservations_click());
-            }
         }
-        const pComputer = controls.create(parent, "p");
-        controls.createButton(pComputer, _T("BUTTON_COMPUTER_GAME"), () => onStartComputerGame());
+    };
+
+    const renderGameModes = (parent) => {
+        setActive(true);
+        controls.create(parent, "h2", "h5 mb-3", gameModeMessage("choose", utils.get_locale()));
+        const row = controls.createDiv(parent, "row g-3 mb-3");
+        for (const mode of ["computer", "multiplayer"]) {
+            const column = controls.createDiv(row, "col-12 col-md-6");
+            const card = controls.createDiv(column, "card h-100");
+            const body = controls.createDiv(card, "card-body d-flex flex-column");
+            const title = mode === "computer" ? _T("BUTTON_COMPUTER_GAME") : gameModeMessage("multiplayer", utils.get_locale());
+            controls.create(body, "h3", "card-title h5", title);
+            controls.create(body, "p", "card-text", gameModeMessage(
+                mode === "computer" ? "computerDescription" : "multiplayerDescription", utils.get_locale()));
+            const button = controls.createButton(body, title, () => {
+                loginError = undefined;
+                if (mode === "computer") onStartComputerGame();
+                else {
+                    multiplayerSelected = true;
+                    render();
+                }
+            }, undefined, "btn btn-primary mt-auto align-self-start");
+            button.id = `skat-mode-${mode}`;
+        }
     };
 
     const renderWaitForUsers = (parent) => {
-        controls.create(parent, "p", "activity", _T("INFO_WAIT_FOR_ALL"));
+        controls.create(parent, "p", "text-body-secondary", _T("INFO_WAIT_FOR_ALL"));
         setActive(false);
     };
 
@@ -632,32 +681,29 @@ export const skat = (() => {
         setActive(true);
     };
 
-    const renderCards = (parent, overlap, cards, show, action, addspace) => {
+    const renderCards = (parent, cards, show, action, addspace) => {
         let cnt = 0;
-        let container = parent;
+        const row = controls.createDiv(parent, "d-flex flex-wrap align-items-start gap-1");
+        let container = row;
         cards.forEach(card => {
             if (addspace && (cnt % 3 == 0)) {
-                container = controls.createDiv(parent, undefined);
-                container.style = "white-space:nowrap;display:inline-block;";
+                container = controls.createDiv(row, "d-flex gap-1 me-2 mb-2");
             }
             let gif = show ? getCardImage(card) : asset("skat/back.gif");
-            let img = controls.createImg(container, "card-img", imgWidth, imgHeight, `${gif}`);
+            let cardParent = container;
+            if (show && action) {
+                cardParent = controls.createButton(container, "", () => action(card), undefined, "btn p-0 border-0 bg-transparent");
+                cardParent.title = getCardDescription(card);
+                cardParent.setAttribute("aria-label", getCardDescription(card));
+            }
+            let img = controls.createImg(cardParent, "playing-card", imgWidth, imgHeight, `${gif}`);
             if (show) {
                 img.title = getCardDescription(card);
-                if (action) {
-                    img.addEventListener("click", () => action(card));
-                }
+                img.alt = img.title;
             }
             else {
                 img.title = _T("TEXT_SKAT");
-            }
-            if (cnt > 0 && overlap) {
-                if (addspace && (cnt % 3 == 0)) {
-                    img.style.marginLeft = "5pt";
-                }
-                else {
-                    img.style.marginLeft = utils.is_mobile() ? "-10pt" : "-20pt";
-                }
+                img.alt = img.title;
             }
             cnt++;
         });
@@ -674,11 +720,11 @@ export const skat = (() => {
             else {
                 if (model.skatTable.stitch.length == 0) {
                     if (!model.skatTable.gameEnded) {
-                        controls.createImg(parent, "card-img", imgWidth, imgHeight, asset("skat/empty.png"), undefined, _T("TEXT_PLACEHOLDER"));
+                        controls.createImg(parent, "playing-card", imgWidth, imgHeight, asset("skat/empty.png"), undefined, _T("TEXT_PLACEHOLDER"));
                     }
                 }
                 else {
-                    renderCards(parent, true, model.skatTable.stitch, true, btnStitchCard_click);
+                    renderCards(parent, model.skatTable.stitch, true, btnStitchCard_click);
                 }
             }
         }
@@ -687,33 +733,33 @@ export const skat = (() => {
     const renderLastStitch = (parent) => {
         if (!model.skatTable.gameStarted || !model.skatTable.lastStitch || !showLastStitch) return;
         if (model.skatTable.lastStitch.length > 0) {
-            renderCards(parent, true, model.skatTable.lastStitch, true, btnLastStitchCard_click);
+            renderCards(parent, model.skatTable.lastStitch, true, btnLastStitchCard_click);
         }
     };
 
     const renderSkat = (parent) => {
         if (model.skatTable.gameStarted) return;
         if (!model.skatTable.canPickupSkat) {
-            renderCards(parent, false, [1, 1], false);
+            renderCards(parent, [1, 1], false);
         }
         else {
             if (model.skatTable.skat.length == 0) {
                 if (!model.skatTable.gameEnded) {
-                    controls.createImg(parent, "card-img", imgWidth, imgHeight, asset("skat/empty.png"), undefined, _T("TEXT_PLACEHOLDER"));
+                    controls.createImg(parent, "playing-card", imgWidth, imgHeight, asset("skat/empty.png"), undefined, _T("TEXT_PLACEHOLDER"));
                 }
             }
             else {
-                renderCards(parent, false, model.skatTable.skat, true, btnSkatCard_click);
+                renderCards(parent, model.skatTable.skat, true, btnSkatCard_click);
             }
         }
     };
 
     const renderOuvertOrScoreCards = (parent) => {
         if (isOuvert()) {
-            renderCards(parent, true, model.skatTable.ouvert, true);
+            renderCards(parent, model.skatTable.ouvert, true);
         }
         else if (model.skatTable.gameEnded) {
-            renderCards(parent, true, model.skatTable.stitches, true, undefined, true);
+            renderCards(parent, model.skatTable.stitches, true, undefined, true);
         }
     };
 
@@ -725,41 +771,40 @@ export const skat = (() => {
         else {
             viewCards = model.skatTable.cards;
         }
-        renderCards(parent, true, viewCards, true, btnPlayerCard_click);
+        renderCards(parent, viewCards, true, btnPlayerCard_click);
     };
 
     const renderActions = (parent) => {
-        const actionsParent = utils.is_mobile() ? controls.createDiv(parent, "action-buttons-div") : parent;
-        const tooltipParent = utils.is_mobile() ? controls.createDiv(parent, "tooltip-text-div") : parent;
+        const actionsParent = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2");
         let active = false;
         if (showLastStitch) {
             controls.createButton(actionsParent, _T("BUTTON_BACK_LAST_STITCH"), btnLastStitchCard_click, "StopViewLastStitch");
         }
         else if (giveUpClicked) {
-            controls.create(actionsParent, "span", "confirmation", _T("INFO_REALLY_GIVE_UP"));
-            const yesNoParent = utils.is_mobile() ? controls.create(actionsParent, "p") : actionsParent;
+            controls.create(actionsParent, "span", "w-100", _T("INFO_REALLY_GIVE_UP"));
+            const yesNoParent = actionsParent;
             controls.createButton(yesNoParent, _T("BUTTON_YES"), btnGiveUp_click, "GiveUpYes");
             controls.createButton(yesNoParent, _T("BUTTON_NO"), btnGiveUp_click, "GiveUpNo");
             active = true;
         }
         else if (speedUpClicked) {
-            controls.create(actionsParent, "span", "confirmation", _T("INFO_REALLY_SPEED_UP"));
-            const speedUpParent = utils.is_mobile() ? controls.create(actionsParent, "p") : actionsParent;
+            controls.create(actionsParent, "span", "w-100", _T("INFO_REALLY_SPEED_UP"));
+            const speedUpParent = actionsParent;
             controls.createButton(speedUpParent, _T("BUTTON_YES"), btnSpeedUp_click, "SpeedUpYes");
             controls.createButton(speedUpParent, _T("BUTTON_NO"), btnSpeedUp_click, "SpeedUpNo");
             active = true;
         }
         else if (logoutClicked) {
-            controls.create(actionsParent, "span", "confirmation", _T("INFO_REALLY_LEAVE_TABLE"));
-            const logoutParent = utils.is_mobile() ? controls.create(actionsParent, "p") : actionsParent;
+            controls.create(actionsParent, "span", "w-100", _T("INFO_REALLY_LEAVE_TABLE"));
+            const logoutParent = actionsParent;
             controls.createButton(logoutParent, _T("BUTTON_YES"), btnLogout_click, "LogoutYes");
             controls.createButton(logoutParent, _T("BUTTON_NO"), btnLogout_click, "LogoutNo");
             active = true;
         }
         else if (letsStartClicked && model.skatTable.player) {
             const txt = translateLabels(model.skatTable.player.game.descriptionLabels);
-            controls.create(actionsParent, "span", "confirmation", _T("INFO_REALLY_PLAY_1", txt));
-            const confirmParent = utils.is_mobile() ? controls.create(actionsParent, "p") : actionsParent;
+            controls.create(actionsParent, "span", "w-100", _T("INFO_REALLY_PLAY_1", txt));
+            const confirmParent = actionsParent;
             controls.createButton(confirmParent, _T("BUTTON_YES"), btnLetsStart_click, "LetsStartYes");
             controls.createButton(confirmParent, _T("BUTTON_NO"), btnLetsStart_click, "LetsStartNo");
             active = true;
@@ -825,9 +870,6 @@ export const skat = (() => {
                 controls.createButton(actionsParent, _T(action.descriptionLabel), btnAction_click, action.name);
                 active = true;
             });
-            if (model.skatTable.player && model.skatTable.player.tooltipLabels && model.skatTable.player.tooltipLabels.length > 0) {
-                controls.create(tooltipParent, "span", "tooltip", translateLabels(model.skatTable.player.tooltipLabels));
-            }
         }
         if (active) {
             setActive(true);
@@ -836,8 +878,7 @@ export const skat = (() => {
 
     const renderSpecialSort = (parent) => {
         if (model.skatTable.player && model.skatTable.cards.length > 2) {
-            const sortParent = utils.is_mobile() ? controls.create(parent, "p") : parent;
-            controls.createCheckbox(sortParent, "sortoption", "Sort", _T("OPTION_SORT_ALTERNATING_COLORS"), specialSortOption, btnSpecialSortOption_click, false);
+            controls.createCheckbox(parent, "sortoption", "Sort", _T("OPTION_SORT_ALTERNATING_COLORS"), specialSortOption, btnSpecialSortOption_click, false);
         }
     };
 
@@ -845,34 +886,80 @@ export const skat = (() => {
         if (!model.skatTable.player || !model.skatTable.player.game) return;
         let game = model.skatTable.player.game;
         let gameStarted = model.skatTable.gameStarted;
-        const divGameType = controls.createDiv(parent, "gametype");
-        controls.createRadiobutton(divGameType, "r1", "gametype", "Grand", _T("TEXT_GRAND"), game.type == "Grand", btnGameType_click, gameStarted);
-        controls.createRadiobutton(divGameType, "r2", "gametype", "Null", _T("TEXT_NULL"), game.type == "Null", btnGameType_click, gameStarted);
-        controls.createRadiobutton(divGameType, "r3", "gametype", "Clubs", _T("TEXT_CLUBS"), game.type == "Color" && game.color == "Clubs", btnGameType_click, gameStarted);
-        controls.createRadiobutton(divGameType, "r4", "gametype", "Spades", _T("TEXT_SPADES"), game.type == "Color" && game.color == "Spades", btnGameType_click, gameStarted);
-        controls.createRadiobutton(divGameType, "r5", "gametype", "Hearts", _T("TEXT_HEARTS"), game.type == "Color" && game.color == "Hearts", btnGameType_click, gameStarted);
-        controls.createRadiobutton(divGameType, "r6", "gametype", "Diamonds", _T("TEXT_DIAMONDS"), game.type == "Color" && game.color == "Diamonds", btnGameType_click, gameStarted);
-        const divGameOption = controls.createDiv(parent, "gameoption");
-        checkBoxOuvert = controls.createCheckbox(divGameOption, "c1", "Ouvert", _T("TEXT_OUVERT"), game.option.ouvert, btnGameOption_click, !model.skatTable.canSetOuvert);
-        checkBoxHand = controls.createCheckbox(divGameOption, "c2", "Hand", _T("TEXT_HAND"), game.option.hand, btnGameOption_click, !model.skatTable.canSetHand);
-        checkBoxSchneider = controls.createCheckbox(divGameOption, "c3", "Schneider", _T("TEXT_SCHNEIDER"), game.option.schneider, btnGameOption_click, !model.skatTable.canSetSchneider);
-        checkBoxSchwarz = controls.createCheckbox(divGameOption, "c4", "Schwarz", _T("TEXT_SCHWARZ"), game.option.schwarz, btnGameOption_click, !model.skatTable.canSetSchwarz);
+        const gridClass = "row row-cols-2 row-cols-sm-3 row-cols-lg-6 g-2";
+        const divGameType = controls.createDiv(parent, `${gridClass} mb-2`);
+        ["Grand", "Null", "Clubs", "Spades", "Hearts", "Diamonds"].forEach((value, index) => {
+            const column = controls.createDiv(divGameType, "col");
+            const checked = game.type == value || game.type == "Color" && game.color == value;
+            controls.createRadiobutton(column, `r${index + 1}`, "gametype", value, _T(`TEXT_${value.toUpperCase()}`),
+                checked, btnGameType_click, gameStarted, "form-check mb-0");
+        });
+        const divGameOption = controls.createDiv(parent, gridClass);
+        const optionColumn = () => controls.createDiv(divGameOption, "col");
+        checkBoxOuvert = controls.createCheckbox(optionColumn(), "c1", "Ouvert", _T("TEXT_OUVERT"), game.option.ouvert, btnGameOption_click, !model.skatTable.canSetOuvert, "form-check mb-0");
+        checkBoxHand = controls.createCheckbox(optionColumn(), "c2", "Hand", _T("TEXT_HAND"), game.option.hand, btnGameOption_click, !model.skatTable.canSetHand, "form-check mb-0");
+        checkBoxSchneider = controls.createCheckbox(optionColumn(), "c3", "Schneider", _T("TEXT_SCHNEIDER"), game.option.schneider, btnGameOption_click, !model.skatTable.canSetSchneider, "form-check mb-0");
+        checkBoxSchwarz = controls.createCheckbox(optionColumn(), "c4", "Schwarz", _T("TEXT_SCHWARZ"), game.option.schwarz, btnGameOption_click, !model.skatTable.canSetSchwarz, "form-check mb-0");
+    };
+
+    const renderOptions = (parent) => {
+        const table = model.skatTable;
+        if (!table.player || (!table.player.game && table.cards.length <= 2)) return;
+        const playing = !!table.gameStarted;
+        if (optionsOpen === undefined || optionsRound !== table.gameCounter) {
+            optionsOpen = !playing;
+        }
+        else if (playing && !optionsPlaying) {
+            optionsOpen = false;
+        }
+        optionsRound = table.gameCounter;
+        optionsPlaying = playing;
+
+        const accordion = controls.createDiv(parent, "accordion mb-2 mb-md-3");
+        const item = controls.createDiv(accordion, "accordion-item");
+        const header = controls.create(item, "h2", "accordion-header");
+        const game = table.gameStarted ? table.gamePlayer?.game : table.player.game;
+        const labels = [_T("LABEL_OPTIONS").replace(/:\s*$/, "")];
+        if (game) {
+            labels.push(_T(`TEXT_${(game.type === "Color" ? game.color : game.type).toUpperCase()}`));
+            for (const option of ["hand", "ouvert", "schneider", "schwarz"]) {
+                if (game.option[option]) labels.push(_T(`TEXT_${option.toUpperCase()}`));
+            }
+        }
+        const toggle = controls.createButton(header, labels.join(" · "), undefined, undefined,
+            `accordion-button py-2 text-break${optionsOpen ? "" : " collapsed"}`);
+        toggle.id = "skat-options-toggle";
+        toggle.setAttribute("data-bs-toggle", "collapse");
+        toggle.setAttribute("data-bs-target", "#skat-options");
+        toggle.setAttribute("aria-controls", "skat-options");
+        toggle.setAttribute("aria-expanded", String(optionsOpen));
+        const panel = controls.createDiv(item, `accordion-collapse collapse${optionsOpen ? " show" : ""}`);
+        panel.id = "skat-options";
+        panel.setAttribute("aria-labelledby", toggle.id);
+        panel.addEventListener("show.bs.collapse", () => { optionsOpen = true; });
+        panel.addEventListener("hide.bs.collapse", () => { optionsOpen = false; });
+        const body = controls.createDiv(panel, "accordion-body p-2");
+        if (!playing && table.player.tooltipLabels?.length > 0) {
+            controls.create(body, "p", "text-body-secondary mb-2", translateLabels(table.player.tooltipLabels));
+        }
+        renderGame(body);
+        const sort = controls.createDiv(body, table.player.game ? "mt-2" : undefined);
+        renderSpecialSort(sort);
     };
 
     const renderHeader = (parent) => {
-        controls.create(parent, "p", undefined, translateLabels(model.skatTable.messageLabels));
+        controls.create(parent, "p", "mb-1 mb-md-2", translateLabels(model.skatTable.messageLabels));
     };
 
     const renderSummaryPlayer = (elem, player) => {
         elem.textContent = player.name;
         if (model.skatTable.currentPlayer &&
             model.skatTable.currentPlayer.name == player.name) {
-            elem.className += " blinking";
+            elem.className += " border border-warning text-warning";
+            elem.setAttribute("aria-current", "true");
         }
-        if (utils.is_mobile()) {
-            controls.createSpan(elem, undefined, " ");
-        } else {
-            let img = controls.createImg(elem, "player-img", 90, 90, undefined, player.name);
+        {
+            let img = controls.createImg(elem, "rounded-circle d-none d-sm-inline", 45, 45, undefined, player.name);
             let photo = photos[player.name.toLowerCase()];
             if (!photo) {
                 for (let idx = 0; idx < model.allUsers.length; idx++) {
@@ -914,17 +1001,13 @@ export const skat = (() => {
     };
 
     const getSummary = (player) => {
-        if (utils.is_mobile()) {
-            const arr = player.summaryLabel.split(':');
-            return arr[1] + ":" + " " + arr[2];
-        }
         return _T(player.summaryLabel);
     };
 
     const renderSummary = (parent, left, right, bottom) => {
-        controls.create(parent, "div", "summary-currentplayer", _T("INFO_PLAY_1", model.skatTable.gameCounter));
+        controls.create(parent, "div", "text-warning", _T("INFO_PLAY_1", model.skatTable.gameCounter));
         model.skatTable.players.forEach((p) => {
-            let classname = p.name == getPlayerName() ? "summary-currentplayer" : "summary-otherplayer";
+            let classname = p.name == getPlayerName() ? "text-warning text-break" : "text-break";
             controls.create(parent, "div", classname, getSummary(p));
         });
         if (!model.skatTable.gameEnded) {
@@ -946,10 +1029,6 @@ export const skat = (() => {
                 middlePlayer = model.skatTable.player;
             }
             rightPlayer = skatengine.getNextPlayer(model, leftPlayer);
-            if (isOuvert() && model.skatTable.ouvert.length > 0) {
-                left.className += "-ouvert";
-                right.className += "-ouvert";
-            }
             renderSummaryPlayer(left, leftPlayer);
             renderSummaryPlayer(right, rightPlayer);
             renderSummaryPlayer(bottom, middlePlayer);
@@ -982,34 +1061,35 @@ export const skat = (() => {
                     }
                     txt = _T("INFO_TABLE_RESERVED_IN_1_2_3", val, unit, names);
                 }
-                controls.createDiv(parent, "reservation-logout-alert").textContent = txt;
+                controls.createDiv(parent, "alert alert-warning mt-3").textContent = txt;
             }
         }
     };
 
     const renderFooter = (parent) => {
-        let div = controls.createDiv(parent);
-        controls.create(div, "span", "app-version", `${_T("HEADER_SKAT")} ${APP_VERSION}`);
+        let div = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mt-3");
+        controls.create(div, "small", "app-version", `${_T("HEADER_SKAT")} ${APP_VERSION}`);
         if (embedded) return;
         if (ticket || computerGame) {
-            controls.createButton(div, _T("BUTTON_LEAVE_TABLE"), btnLogout_click, "Logout", "logout-button");
+            controls.createButton(div, _T("BUTTON_LEAVE_TABLE"), btnLogout_click, "Logout", "btn btn-outline-light btn-sm");
         }
         renderLogoutAlert(parent);
     };
 
     const renderMainPage = (parent) => {
-        let divSummary = controls.createDiv(parent);
-        let divHeader = controls.createDiv(parent, "header-section");
-        let divOuvert = controls.createDiv(parent, "cards-section");
-        let divCenter = controls.createDiv(parent);
-        let divLeft = controls.createDiv(parent, "left-section");
-        let divStitch = controls.createDiv(divCenter, "stitch-section");
-        let divBottom = controls.createDiv(divCenter, "bottom-section");
-        let divCards = controls.createDiv(divCenter, "cards-section");
-        let divSpecialSort = controls.createDiv(divCenter, "specialsort-section");
-        let divRight = controls.createDiv(parent, "right-section");
-        let divActions = controls.createDiv(parent, "actions-section");
-        let divGame = controls.createDiv(parent);
+        let divSummary = controls.createDiv(parent, "d-flex flex-wrap gap-1 gap-md-2 small mb-1 mb-md-2");
+        let divHeader = controls.createDiv(parent, "mb-2 text-break");
+        let divOuvert = controls.createDiv(parent);
+        const table = controls.createDiv(parent, "row g-2 align-items-center mb-2 mb-md-3");
+        const playerClass = "d-flex flex-wrap align-items-center justify-content-center gap-2 p-2 rounded text-break";
+        let divLeft = controls.createDiv(controls.createDiv(table, "col-6 col-md-3"), playerClass);
+        let divRight = controls.createDiv(controls.createDiv(table, "col-6 col-md-3 order-md-2"), playerClass);
+        let divCenter = controls.createDiv(table, "col-12 col-md-6 order-md-1");
+        let divStitch = controls.createDiv(divCenter, "d-flex flex-wrap justify-content-center mb-2");
+        let divBottom = controls.createDiv(divCenter, playerClass);
+        let divCards = controls.createDiv(parent, "mb-2 mb-md-3");
+        let divActions = controls.createDiv(parent, "mb-2 mb-md-3");
+        let divOptions = controls.createDiv(parent);
         let divCopyright = controls.createDiv(parent);
         if (model.skatTable.player) {
             if (model.skatTable.currentPlayer &&
@@ -1025,9 +1105,8 @@ export const skat = (() => {
         renderOuvertOrScoreCards(divOuvert);
         renderStitch(divStitch);
         renderViewCards(divCards);
-        renderSpecialSort(divSpecialSort);
         renderActions(divActions);
-        renderGame(divGame);
+        renderOptions(divOptions);
         renderFooter(divCopyright);
     };
 
@@ -1078,7 +1157,7 @@ export const skat = (() => {
 
     const renderStatistics = (parent, acc, playerNames, startYear) => {
         controls.removeAllChildren(parent);
-        const table = controls.create(parent, "table");
+        const table = createTable(parent);
         controls.create(table, "caption", undefined, `${_T("INFO_TOURNAMENT_STATISTIC")} ${_T("TEXT_FROM")} ${startYear}`);
         const theader = controls.create(table, "thead");
         const tr = controls.create(theader, "tr");
@@ -1145,7 +1224,7 @@ export const skat = (() => {
             controls.createLabel(parent, undefined, _T("INFO_MISSING_GAME_RESULTS"));            
             return;
         }
-        const p = controls.create(parent, "p");
+        const p = controls.createDiv(parent, "mb-3");
         p.id = "results-overview-id";
         const div = controls.createDiv(parent);
         const options = [];
@@ -1171,7 +1250,7 @@ export const skat = (() => {
         });
         const label = controls.createLabel(p, undefined, _T("INFO_GAMES_AT") + " ");
         label.htmlFor = "result-select-id";
-        const select = controls.createSelect(p, "result-select-id", "result-select", options);
+        const select = controls.createSelect(p, "result-select-id", "form-select mb-2", options);
         const span = controls.createSpan(p);
         span.id = "result-caption-id";
         select.addEventListener("change", (elem) => {
@@ -1218,7 +1297,7 @@ export const skat = (() => {
         let ended = new Date(result.endedUtc);
         let topt = { "hour": "numeric", "minute": "numeric" };
         let cnt = 1;
-        let table = controls.create(parent, "table");
+        let table = createTable(parent);
         const resultCaption = document.querySelector("#result-caption-id");
         if (resultCaption) {
             resultCaption.textContent = " " + _T("INFO_FROM_TO_1_2", utils.format_time(started, topt), utils.format_time(ended, topt));
@@ -1244,7 +1323,7 @@ export const skat = (() => {
         let playerLoss = [0, 0, 0, 0];
         let otherWins = [0, 0, 0, 0];
         result.history.forEach((h) => {
-            let trClassName = (cnt > 1 && ((cnt - 1) % result.playerNames.length) == 0) ? "result-bordertop" : undefined;
+            let trClassName = (cnt > 1 && ((cnt - 1) % result.playerNames.length) == 0) ? "border-top border-2" : undefined;
             tr = controls.create(tbody, "tr", trClassName);
             controls.create(tr, "td", undefined, `${cnt}`);
             let idx = result.playerNames.findIndex((e) => e == h.gamePlayerName);
@@ -1283,7 +1362,7 @@ export const skat = (() => {
             controls.createA(tddetails, undefined, "#open", `${h.gameValue}`, () => renderGameHistory(parent, result, h));
             cnt++;
         });
-        table = controls.create(parent, "table");
+        table = createTable(parent);
         controls.create(table, "caption", undefined, _T("TEXT_TOURNAMENT_SCORE"));
         theader = controls.create(table, "thead");
         tr = controls.create(theader, "tr");
@@ -1308,7 +1387,7 @@ export const skat = (() => {
             const startYearOptions = fullYears.map(fullYear => { return { name: fullYear, value: fullYear }; });
             const startYearlabel = controls.createLabel(statisticsDiv, undefined, `${_T("TEXT_FROM")} `);
             startYearlabel.htmlFor = "result-statistics-startyear-id";
-            const startYearSelect = controls.createSelect(statisticsDiv, "result-statistics-startyear-id", "result-select", startYearOptions);
+            const startYearSelect = controls.createSelect(statisticsDiv, "result-statistics-startyear-id", "form-select mb-2", startYearOptions);
             startYearSelect.addEventListener("change", () => onStatistics(document.body, result.playerNames));
         }
     };
@@ -1350,16 +1429,16 @@ export const skat = (() => {
         }
         controls.create(parent, "p", undefined, _T("LABEL_SKAT"));
         let divSkat = controls.createDiv(parent);
-        renderCards(divSkat, true, gameHistory.skat, true, undefined, true);
+        renderCards(divSkat, gameHistory.skat, true, undefined, true);
         gameHistory.playerCards.forEach((pc) => {
             const labelCardsOf = pc.playerName == _T("TEXT_YOU") ? _T("LABEL_YOUR_CARDS") : _T("LABEL_CARDS_OF_1", pc.playerName);
             controls.create(parent, "p", undefined, labelCardsOf);
             let d = controls.createDiv(parent);
-            renderCards(d, true, pc.cards, true, undefined, utils.is_mobile());
+            renderCards(d, pc.cards, true);
         });
         controls.create(parent, "p", undefined, _T("LABEL_PUT_BACK"));
         let divBack = controls.createDiv(parent);
-        renderCards(divBack, true, gameHistory.back, true, undefined, true);
+        renderCards(divBack, gameHistory.back, true, undefined, true);
         let cnt = 1;
         for (let idx = 0; idx <= gameHistory.played.length - 3; idx += 3) {
             let p1 = gameHistory.played[idx];
@@ -1367,13 +1446,18 @@ export const skat = (() => {
             let p3 = gameHistory.played[idx+2];
             controls.create(parent, "p", undefined, _T("LABEL_STITCH_1_2_3_4", cnt, p1.player, p2.player, p3.player));
             let divStitch = controls.createDiv(parent);
-            renderCards(divStitch, true, [p1.card, p2.card, p3.card], true, undefined, true);
+            renderCards(divStitch, [p1.card, p2.card, p3.card], true, undefined, true);
             cnt++;
         }
     };
 
     const renderModel = (m) => {
         model = m;
+        if (!model.skatTable) {
+            optionsOpen = undefined;
+            optionsRound = undefined;
+            optionsPlaying = undefined;
+        }
         if (computerGame && model) {
             computerInternalState = model.internalState;
             computerActionCount = model.skatTable?.currentPlayer && model.skatTable.currentPlayer.name != getCurrentUsername() ? 100 : 0;
@@ -1384,7 +1468,7 @@ export const skat = (() => {
         if (model.allUsers.length == 0) {
             clearTicket();
         }
-        divLayoutLeft = controls.createDiv(document.body, "layout-left");
+        divLayoutLeft = controls.createDiv(document.body, "container-fluid px-0");
         divMain = controls.createDiv(divLayoutLeft);
         if (!ticket && !computerGame) {
             if (guestMode) {
@@ -1398,25 +1482,40 @@ export const skat = (() => {
                 }
             }
             else {
-                renderReservations(document.body);
-                renderUserList(divMain);
-                if (model.allUsers.length > 3 || model.isTableFull) {
-                    renderTableFull(divMain);
+                renderUserList(divMain, multiplayerSelected);
+                if (!multiplayerSelected) {
+                    renderGameModes(divMain);
                 }
                 else {
-                    renderLogin(divMain);
+                    controls.createButton(divMain, _T("BUTTON_BACK"), () => {
+                        multiplayerSelected = false;
+                        loginError = undefined;
+                        showReservations = false;
+                        render();
+                    }, undefined, "btn btn-outline-light mb-3");
+                    if (model.allUsers.length > 3 || model.isTableFull) {
+                        renderTableFull(divMain);
+                    }
+                    else {
+                        renderLogin(divMain);
+                    }
+                    if (!showReservations) {
+                        controls.createButton(divMain, _T("BUTTON_RESERVATIONS"), () => btnShowReservations_click());
+                    }
                 }
-                const error = controls.createDiv(divMain, "error");
+                const error = controls.createDiv(divMain, "text-warning mt-3");
                 error.id = "login-error-id";
                 error.setAttribute("role", "alert");
                 if (loginError) error.textContent = loginError;
                 renderFooter(divMain);
+                renderReservations(document.body);
             }
         }
         else {
             renderUsername(divMain);
         }
-        enablePollState();
+        if (showReservations) disablePollState();
+        else enablePollState();
     };
 
     const fetchModel = (ticket) => {
@@ -1504,6 +1603,7 @@ export const skat = (() => {
         }
         embedded = params.has("embedded");
         if (params.has("portal-login")) {
+            multiplayerSelected = true;
             window.history.replaceState(null, "", gameUrl());
             suppressSavedTicket = true;
             const name = utils.get_session_storage("skat-portal-login-name");
@@ -1520,6 +1620,7 @@ export const skat = (() => {
             }
         }
         if (params.has("login")) {
+            multiplayerSelected = true;
             login(params.get("login"));
             return;
         }
@@ -1566,6 +1667,8 @@ export const skat = (() => {
     const renderInit = () => {
         window.requestAnimationFrame(draw);
         currentUser = undefined;
+        multiplayerSelected = false;
+        loginError = undefined;
         let token = utils.get_authentication_token();
         if (!token) {
             render();
@@ -1592,6 +1695,9 @@ export const skat = (() => {
 
     const onStartComputerGame = () => {
         computerGame = true;
+        optionsOpen = undefined;
+        optionsRound = undefined;
+        optionsPlaying = undefined;
         computerActionCount = 0;
         computerContractPlayer = undefined;
         computerSkatPickedUp = false;
@@ -1866,20 +1972,32 @@ export const skat = (() => {
     };
 
     const onUpdateHelp = (show) => {
-        if (helpDiv) {
-            helpDiv.className = show ? "help-div" : undefined;
-            controls.removeAllChildren(helpDiv);
-            if (show) {
-                let contentDiv = controls.createDiv(helpDiv, "help-content");
-                let mdDiv = controls.createDiv(contentDiv, "help-item");
-                utils.fetch_api_call(`/api/pwdman/markdown/help-skat?locale=${utils.get_locale()}`, undefined,
-                    (html) => {
-                        if (utils.is_debug()) utils.debug("HELP RETRIEVED");
-                        mdDiv.innerHTML = html;
-                    }
-                );
-                controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
+        if (!show) {
+            if (helpDiv) {
+                helpDiv.close();
+                helpDiv.remove();
+                helpDiv = undefined;
             }
+            enablePollState();
+        }
+        else if (!helpDiv) {
+            disablePollState();
+            helpDiv = createDialog(_T("BUTTON_HELP"), () => onUpdateHelp(false));
+            let contentDiv = controls.createDiv(helpDiv);
+            let mdDiv = controls.createDiv(contentDiv, "text-break");
+            utils.fetch_api_call(`/api/pwdman/markdown/help-skat?locale=${utils.get_locale()}`, undefined,
+                (html) => {
+                    if (utils.is_debug()) utils.debug("HELP RETRIEVED");
+                    mdDiv.innerHTML = html;
+                },
+                errMsg => {
+                    console.error(_T(errMsg));
+                    mdDiv.textContent = _T(errMsg);
+                    mdDiv.className = "alert alert-danger";
+                    mdDiv.setAttribute("role", "alert");
+                }
+            );
+            controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
         }
     };
 
@@ -2425,7 +2543,7 @@ export const skat = (() => {
         if (!currentSkatResultId || !parent) return;
         if (confirm) {
             controls.removeAllChildren(parent);
-            controls.create(parent, "p", "confirmation", _T("INFO_REALLY_DELETE_TABLE"));
+            controls.create(parent, "p", "mb-2", _T("INFO_REALLY_DELETE_TABLE"));
             controls.createButton(parent, _T("BUTTON_YES"), () => onDeleteSkatResult(false));
             controls.createButton(parent, _T("BUTTON_NO"), () => onShowResults());
             return;
@@ -2447,7 +2565,7 @@ export const skat = (() => {
     const onReset = (parent, confirm) => {
         if (confirm) {
             controls.removeAllChildren(parent);
-            controls.create(parent, "p", "confirmation", _T("INFO_REALLY_RESET"));
+            controls.create(parent, "p", "mb-2", _T("INFO_REALLY_RESET"));
             controls.createButton(parent, _T("BUTTON_YES"), () => onReset(parent, false));
             controls.createButton(parent, _T("BUTTON_NO"), () => utils.replace_window_location(gameUrl({ admin: "" })));
             return;

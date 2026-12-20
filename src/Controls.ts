@@ -15,7 +15,7 @@ export const controls = {
     createLabel(parent: HTMLElement, className?: string, text?: string): HTMLLabelElement {
         return this.create(parent, "label", className, text);
     },
-    createButton(parent: HTMLElement, text: string, action?: (button: HTMLButtonElement) => void, value?: string, className = "button"): HTMLButtonElement {
+    createButton(parent: HTMLElement, text: string, action?: (button: HTMLButtonElement) => void, value?: string, className = "btn btn-primary my-1 me-2"): HTMLButtonElement {
         const button = this.create(parent, "button", className, text);
         button.type = "button";
         button.title = text;
@@ -39,7 +39,7 @@ export const controls = {
         if (action) anchor.addEventListener("click", event => { event.preventDefault(); action(); });
         return anchor;
     },
-    createInputField(parent: HTMLElement, title: string, action?: () => void, className?: string, size?: number, maxLength?: number): HTMLInputElement {
+    createInputField(parent: HTMLElement, title: string, action?: () => void, className = "form-control mb-2", size?: number, maxLength?: number): HTMLInputElement {
         const input = this.create(parent, "input", className);
         input.title = title;
         input.setAttribute("aria-label", title);
@@ -49,29 +49,30 @@ export const controls = {
         return input;
     },
     createImageButton(parent: HTMLElement, title: string, action: (button: HTMLButtonElement) => void, image: string, size: number, className?: string): HTMLButtonElement {
-        const button = this.create(parent, "button", className);
+        const button = this.create(parent, "button", className || "btn btn-outline-secondary");
         button.type = "button";
         button.title = title;
+        button.setAttribute("aria-label", title);
         button.addEventListener("click", () => action(button));
         this.createImg(button, undefined, size, size, image, title);
         return button;
     },
-    createCheckbox(parent: HTMLElement, id: string, name: string, text: string, checked: boolean, action?: (input: HTMLInputElement) => void, disabled?: boolean): HTMLInputElement {
-        const label = this.create(parent, "label", "container-checkbox", text);
-        const input = this.create(label, "input");
+    createCheckbox(parent: HTMLElement, id: string, name: string, text: string, checked: boolean, action?: (input: HTMLInputElement) => void, disabled?: boolean, className = "form-check form-check-inline"): HTMLInputElement {
+        const container = this.createDiv(parent, className);
+        const input = this.create(container, "input", "form-check-input");
         input.type = "checkbox";
         input.id = id;
         input.name = name;
         input.checked = !!checked;
         input.disabled = !!disabled;
         if (action) input.addEventListener("click", () => action(input));
-        this.create(label, "span", "checkmark-checkbox");
+        const label = this.create(container, "label", "form-check-label", text);
+        label.htmlFor = id;
         return input;
     },
-    createRadiobutton(parent: HTMLElement, id: string, name: string, value: string, text: string, checked: boolean, action?: (input: HTMLInputElement) => void, disabled?: boolean): HTMLInputElement {
-        const label = this.create(parent, "label", "container-radiobutton", text);
-        label.htmlFor = id;
-        const input = this.create(label, "input");
+    createRadiobutton(parent: HTMLElement, id: string, name: string, value: string, text: string, checked: boolean, action?: (input: HTMLInputElement) => void, disabled?: boolean, className = "form-check form-check-inline"): HTMLInputElement {
+        const container = this.createDiv(parent, className);
+        const input = this.create(container, "input", "form-check-input");
         input.type = "radio";
         input.id = id;
         input.name = name;
@@ -79,7 +80,8 @@ export const controls = {
         input.checked = !!checked;
         input.disabled = !!disabled;
         if (action) input.addEventListener("click", () => action(input));
-        this.create(label, "span", "checkmark-radiobutton");
+        const label = this.create(container, "label", "form-check-label", text);
+        label.htmlFor = id;
         return input;
     },
     createSelect(parent: HTMLElement, id: string, className: string, options: { name: string; value: string }[]): HTMLSelectElement {
