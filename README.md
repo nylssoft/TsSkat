@@ -52,6 +52,8 @@ to `/skat/` after authentication. Both applications must be deployed on the
 same origin. The signed-in account must match the requested name; otherwise
 Skat reports the mismatch without joining the table. The standalone client
 does not provide account sign-in.
+On startup, Skat uses the portal's current language from the same tab and
+origin; without it, the existing saved-language and browser-language fallbacks apply.
 
 Run `npm test` for the tests, `npm run typecheck` to type-check the source and
 `npm run build` to generate the static site in `dist`.
