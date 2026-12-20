@@ -1068,7 +1068,7 @@ export const skat = (() => {
 
     const renderFooter = (parent) => {
         let div = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mt-3");
-        controls.create(div, "small", "app-version", `${_T("HEADER_SKAT")} ${APP_VERSION}`);
+        controls.create(div, "small", "text-body-secondary", `${_T("HEADER_SKAT")} v${APP_VERSION}`);
         if (embedded) return;
         if (ticket || computerGame) {
             controls.createButton(div, _T("BUTTON_LEAVE_TABLE"), btnLogout_click, "Logout", "btn btn-outline-light btn-sm");
@@ -1985,6 +1985,8 @@ export const skat = (() => {
             helpDiv = createDialog(_T("BUTTON_HELP"), () => onUpdateHelp(false));
             let contentDiv = controls.createDiv(helpDiv);
             let mdDiv = controls.createDiv(contentDiv, "text-break");
+            controls.create(contentDiv, "p", "small text-body-secondary mt-3 mb-2",
+                `${_T("TEXT_COPYRIGHT_YEAR")} ${_T("COPYRIGHT")}`);
             utils.fetch_api_call(`/api/pwdman/markdown/help-skat?locale=${utils.get_locale()}`, undefined,
                 (html) => {
                     if (utils.is_debug()) utils.debug("HELP RETRIEVED");
