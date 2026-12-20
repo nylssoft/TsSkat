@@ -111,6 +111,7 @@ test("registered name redirects, resumes only for the matching account, and repo
     loginResult = { ticket: "game-ticket" };
     window.location.href = "http://localhost:8080/skat/";
     skat.renderInit();
+    assert.equal(find(document.body, element => element.tag === "h1").textContent, "HEADER_SKAT");
     assert.equal(find(document.body, element => element.title === "BUTTON_PROFILE"), undefined);
     window.location.href = "http://localhost:8080/skat/?portal-login=1";
     skat.renderInit();
@@ -120,6 +121,8 @@ test("registered name redirects, resumes only for the matching account, and repo
     assert.equal(window.sessionStorage.getItem("skatticket"), "game-ticket");
     assert.equal(window.sessionStorage.getItem("skat-portal-login-name"), null);
     assert.equal(window.location.search, "");
+    assert.equal(find(document.body, element => element.tag === "h1").textContent, "HEADER_SKAT");
+    assert.ok(find(document.body, element => element.textContent === "Alice"));
     assert.equal(document.getElementById("skat-mode-multiplayer"), undefined);
     assert.equal(requests.filter(request => request.url === "/api/skat/model").at(-1).init.headers.ticket, "game-ticket");
     skat.renderInit();

@@ -370,9 +370,8 @@ export const skat = (() => {
 
     const renderUserList = (parent, showPlayers = true) => {
         if (!embedded) {
-            let title = currentUser ? `${currentUser.name} - ${_T("HEADER_SKAT")}` : _T("HEADER_SKAT");
             const header = controls.createDiv(parent, "d-flex flex-wrap align-items-center gap-2 mb-3");
-            controls.create(header, "h1", "h4 mb-0 me-auto text-break", title);
+            controls.create(header, "h1", "h4 mb-0 me-auto text-break", _T("HEADER_SKAT"));
             controls.createImageButton(header, _T("BUTTON_HELP"), () => onUpdateHelp(true), asset("buttons/help.png"), 24);
             const token = utils.get_authentication_token();
             if (token) {
