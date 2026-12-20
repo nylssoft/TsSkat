@@ -5,7 +5,8 @@ playing at a multiplayer table or against two computer players.
 The client first offers Computer game (no name or login required) and Multiplayer.
 Multiplayer opens the existing player-name/login flow and reservations; Back
 returns to mode selection. Saved game sessions resume directly.
-The client version is displayed at the bottom of the screen and comes from `package.json`.
+The compact footer displays `Skat v<version>` using the version from `package.json`,
+with the game-exit button alongside it. Copyright information is shown in Help.
 The computer players use hand-based bidding and can declare and play their own
 contracts. Bidding accepts some riskier suit and Null hands, weighing trump control and
 point-taking potential; it does not guarantee a win. The bid limit does not

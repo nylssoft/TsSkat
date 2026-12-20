@@ -87,7 +87,9 @@ test("registered name redirects, resumes only for the matching account, and repo
     window.localStorage.setItem("locale", "en");
     skat.renderInit();
     const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-    assert.equal(find(document.body, element => element.className === "app-version").textContent, `HEADER_SKAT ${version}`);
+    assert.equal(find(document.body, element => element.tag === "small" && element.className === "text-body-secondary").textContent,
+        `HEADER_SKAT v${version}`);
+    assert.equal(find(document.body, element => element.textContent === "TEXT_COPYRIGHT_YEAR COPYRIGHT"), undefined);
     assert.equal(document.getElementById("username-id"), undefined);
     assert.ok(document.getElementById("skat-mode-computer"));
     assert.equal(find(document.body, element => element.textContent === "BUTTON_RESERVATIONS"), undefined);
@@ -196,6 +198,7 @@ test("help and reservations use dismissible dialogs; card buttons retain actions
     find(document.body, element => element.title === "BUTTON_HELP").listeners.click();
     const help = find(document.body, element => element.tag === "dialog");
     assert.equal(help.open, true);
+    assert.ok(find(help, element => element.textContent === "TEXT_COPYRIGHT_YEAR COPYRIGHT"));
     assert.equal(find(help, element => element.attributes.role === "alert").textContent, "Help unavailable");
     let prevented = false;
     help.listeners.cancel({ preventDefault: () => { prevented = true; } });
