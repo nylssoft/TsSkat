@@ -107,8 +107,11 @@ test("registered name redirects, resumes only for the matching account, and repo
     assert.equal(window.sessionStorage.getItem("skat-portal-login-name"), requestedName);
 
     window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "token" }));
-    user = { name: requestedName.toLowerCase(), roles: [] };
+    user = { name: requestedName.toLowerCase(), roles: [], photo: "avatar.png" };
     loginResult = { ticket: "game-ticket" };
+    window.location.href = "http://localhost:8080/skat/";
+    skat.renderInit();
+    assert.equal(find(document.body, element => element.title === "BUTTON_PROFILE"), undefined);
     window.location.href = "http://localhost:8080/skat/?portal-login=1";
     skat.renderInit();
     const lastLogin = requests.filter(request => request.url === "/api/skat/login").at(-1);
@@ -169,6 +172,7 @@ test("registered name redirects, resumes only for the matching account, and repo
 test("help and reservations use dismissible dialogs; card buttons retain actions and form state", () => {
     window.localStorage = new Storage();
     window.sessionStorage = new Storage();
+    window.localStorage.setItem("locale", "de-DE");
     window.location.href = "http://localhost:8080/skat/";
     const game = { type: "Grand", option: { hand: true } };
     const players = ["TEXT_YOU", "Bob", "Carol"].map(name => ({
@@ -189,7 +193,6 @@ test("help and reservations use dismissible dialogs; card buttons retain actions
     utils.fetch_api_call = (url, init, resolve, reject) => {
         requests.push({ url, init });
         if (url === "/api/skat/model") resolve({ state: 1, allUsers: tableFull ? [...players, { name: "Dave" }] : [], isTableFull: tableFull });
-        else if (url.includes("/markdown/help-skat")) reject("Help unavailable");
         else if (url === "/api/skat/reservation") resolve([]);
         else if (url === "/api/skat/computer/model") resolve(gameModel);
         else if (url === "/api/skat/computer/playcard") resolve("after-play");
@@ -199,7 +202,10 @@ test("help and reservations use dismissible dialogs; card buttons retain actions
     const help = find(document.body, element => element.tag === "dialog");
     assert.equal(help.open, true);
     assert.ok(find(help, element => element.textContent === "TEXT_COPYRIGHT_YEAR COPYRIGHT"));
-    assert.equal(find(help, element => element.attributes.role === "alert").textContent, "Help unavailable");
+    const helpText = find(help, element => element.className === "text-break").innerHTML;
+    assert.match(helpText, /Hilfe für Skat/);
+    assert.match(helpText, /https:\/\/dskv\.de\/app\/uploads\/sites\/43\/2022\/11\/ISkO-2022\.pdf/);
+    assert.equal(requests.some(request => request.url.includes("/markdown/help-skat")), false);
     let prevented = false;
     help.listeners.cancel({ preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true);

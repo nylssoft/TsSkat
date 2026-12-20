@@ -3,6 +3,7 @@ import { controls } from './Controls';
 import { skatengine } from './SkatEngine.js';
 import { matchesPortalUsername, portalLoginMessage } from './PortalLogin';
 import { gameModeMessage } from './GameMode';
+import { getHelpText } from './Help';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './Game.css';
 
@@ -376,9 +377,6 @@ export const skat = (() => {
             const token = utils.get_authentication_token();
             if (token) {
                 controls.createImageButton(header, _T("BUTTON_GAME_RESULTS"), () => dispatchShowResults(), asset("buttons/games-card_game.png"), 32);
-            }
-            if (currentUser && currentUser.photo) {
-                controls.createImg(header, "rounded-circle", 32, 32, currentUser.photo, _T("BUTTON_PROFILE"));
             }
         }
         let divInfoImages = controls.createDiv(parent, "d-flex flex-wrap gap-1 mb-3");
@@ -1987,18 +1985,7 @@ export const skat = (() => {
             let mdDiv = controls.createDiv(contentDiv, "text-break");
             controls.create(contentDiv, "p", "small text-body-secondary mt-3 mb-2",
                 `${_T("TEXT_COPYRIGHT_YEAR")} ${_T("COPYRIGHT")}`);
-            utils.fetch_api_call(`/api/pwdman/markdown/help-skat?locale=${utils.get_locale()}`, undefined,
-                (html) => {
-                    if (utils.is_debug()) utils.debug("HELP RETRIEVED");
-                    mdDiv.innerHTML = html;
-                },
-                errMsg => {
-                    console.error(_T(errMsg));
-                    mdDiv.textContent = _T(errMsg);
-                    mdDiv.className = "alert alert-danger";
-                    mdDiv.setAttribute("role", "alert");
-                }
-            );
+            mdDiv.innerHTML = getHelpText(utils.get_locale());
             controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
         }
     };
