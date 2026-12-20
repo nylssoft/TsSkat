@@ -12,6 +12,12 @@ and notices when redistributing dependencies or build artifacts.
 | [TypeScript](https://www.typescriptlang.org/) | Type-checks the client | [Apache License 2.0](https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt) |
 | [Vite](https://vite.dev/) | Development server and production bundler | [MIT License](https://github.com/vitejs/vite/blob/main/packages/vite/LICENSE.md) |
 
+## UI
+
+| Component | Use | License |
+| --- | --- | --- |
+| [Bootstrap](https://getbootstrap.com/) | Responsive layout and standard control styles | [MIT License](https://github.com/twbs/bootstrap/blob/main/LICENSE) |
+
 The game and images were migrated from MynaAPIServer. Its notices identify the
 [Open Icon Library](https://sourceforge.net/projects/openiconlibrary) as an
 icon source; individual icons may have different license terms.

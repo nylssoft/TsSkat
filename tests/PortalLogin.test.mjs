@@ -17,16 +17,22 @@ class Element {
     style = {};
     textContent = "";
     value = "";
+    attributes = {};
     constructor(tag) { this.tag = tag; }
-    appendChild(child) { this.children.push(child); return child; }
+    appendChild(child) { child.parent = this; this.children.push(child); return child; }
     replaceChildren() { this.children = []; }
-    setAttribute() {}
+    setAttribute(name, value) { this.attributes[name] = value; }
     addEventListener(type, handler) { this.listeners[type] = handler; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
     focus() {}
 }
 
 const find = (element, predicate) =>
     predicate(element) ? element : element.children.map(child => find(child, predicate)).find(Boolean);
+const findAll = (element, predicate) =>
+    [...(predicate(element) ? [element] : []), ...element.children.flatMap(child => findAll(child, predicate))];
 
 let server, skat, utils;
 before(async () => {
@@ -82,6 +88,14 @@ test("registered name redirects, resumes only for the matching account, and repo
     skat.renderInit();
     const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
     assert.equal(find(document.body, element => element.className === "app-version").textContent, `HEADER_SKAT ${version}`);
+    assert.equal(document.getElementById("username-id"), undefined);
+    assert.ok(document.getElementById("skat-mode-computer"));
+    assert.equal(find(document.body, element => element.textContent === "BUTTON_RESERVATIONS"), undefined);
+    document.getElementById("skat-mode-multiplayer").listeners.click();
+    assert.ok(document.getElementById("username-id"));
+    find(document.body, element => element.textContent === "BUTTON_BACK").listeners.click();
+    assert.equal(document.getElementById("username-id"), undefined);
+    document.getElementById("skat-mode-multiplayer").listeners.click();
     find(document.body, element => element.id === "username-id").value = ` ${requestedName} `;
     find(document.body, element => element.textContent === "BUTTON_LOGIN").listeners.click();
     assert.equal(window.location.pathname, "/desktop/");
@@ -101,6 +115,11 @@ test("registered name redirects, resumes only for the matching account, and repo
     assert.equal(window.sessionStorage.getItem("skatticket"), "game-ticket");
     assert.equal(window.sessionStorage.getItem("skat-portal-login-name"), null);
     assert.equal(window.location.search, "");
+    assert.equal(document.getElementById("skat-mode-multiplayer"), undefined);
+    assert.equal(requests.filter(request => request.url === "/api/skat/model").at(-1).init.headers.ticket, "game-ticket");
+    skat.renderInit();
+    assert.equal(document.getElementById("skat-mode-computer"), undefined);
+    assert.equal(requests.filter(request => request.url === "/api/skat/model").at(-1).init.headers.ticket, "game-ticket");
 
     window.sessionStorage.removeItem("skatticket");
     window.localStorage.removeItem("skatticket");
@@ -117,6 +136,10 @@ test("registered name redirects, resumes only for the matching account, and repo
     assert.equal(window.location.pathname, "/skat/");
     assert.equal(window.location.search, "");
     assert.equal(window.sessionStorage.getItem("skat-portal-login-name"), null);
+    assert.equal(find(document.body, element => element.textContent === "BUTTON_LOGIN"), undefined);
+    find(document.body, element => element.textContent === "BUTTON_BACK").listeners.click();
+    assert.ok(document.getElementById("skat-mode-computer"));
+    assert.equal(document.getElementById("login-error-id").textContent, "");
 
     tableFull = false;
     window.localStorage.removeItem("skatticket");
@@ -139,4 +162,134 @@ test("registered name redirects, resumes only for the matching account, and repo
     window.location.href = "http://localhost:8080/skat/?portal-login=1";
     skat.renderInit();
     assert.match(document.getElementById("login-error-id").textContent, /not completed/);
+});
+
+test("help and reservations use dismissible dialogs; card buttons retain actions and form state", () => {
+    window.localStorage = new Storage();
+    window.sessionStorage = new Storage();
+    window.location.href = "http://localhost:8080/skat/";
+    const game = { type: "Grand", option: { hand: true } };
+    const players = ["TEXT_YOU", "Bob", "Carol"].map(name => ({
+        name, game, summaryLabel: name, bidStatus: 0, tooltipLabels: ["GAME_VALUE:48"],
+    }));
+    const cards = Array.from({ length: 10 }, (_, orderNumber) => ({ orderNumber, color: "Hearts", value: `Digit${orderNumber}` }));
+    const requests = [];
+    const gameModel = {
+        state: 2, internalState: "initial", allUsers: players, currentUser: players[0],
+        skatTable: {
+            player: players[0], players, currentPlayer: players[0], gamePlayer: players[0],
+            cards, playableCards: [cards[0]], stitch: [], lastStitch: [], stitches: [], ouvert: [],
+            gameStarted: true, gameEnded: false, messageLabels: [], actions: [],
+            canSetHand: false, gameCounter: 1,
+        },
+    };
+    let tableFull = false;
+    utils.fetch_api_call = (url, init, resolve, reject) => {
+        requests.push({ url, init });
+        if (url === "/api/skat/model") resolve({ state: 1, allUsers: tableFull ? [...players, { name: "Dave" }] : [], isTableFull: tableFull });
+        else if (url.includes("/markdown/help-skat")) reject("Help unavailable");
+        else if (url === "/api/skat/reservation") resolve([]);
+        else if (url === "/api/skat/computer/model") resolve(gameModel);
+        else if (url === "/api/skat/computer/playcard") resolve("after-play");
+    };
+    skat.renderInit();
+    find(document.body, element => element.title === "BUTTON_HELP").listeners.click();
+    const help = find(document.body, element => element.tag === "dialog");
+    assert.equal(help.open, true);
+    assert.equal(find(help, element => element.attributes.role === "alert").textContent, "Help unavailable");
+    let prevented = false;
+    help.listeners.cancel({ preventDefault: () => { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
+    find(document.body, element => element.title === "BUTTON_HELP").listeners.click();
+    find(document.body, element => element.tag === "dialog").listeners.keydown({ key: "Escape", preventDefault() {} });
+    assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
+
+    document.getElementById("skat-mode-multiplayer").listeners.click();
+    find(document.body, element => element.textContent === "BUTTON_RESERVATIONS").listeners.click();
+    const reservations = find(document.body, element => element.tag === "dialog");
+    assert.equal(reservations.open, true);
+    find(reservations, element => element.textContent === "BUTTON_BACK").listeners.click();
+    assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
+    tableFull = true;
+    find(document.body, element => element.textContent === "BUTTON_BACK").listeners.click();
+    assert.equal(document.getElementById("username-id"), undefined);
+
+    document.getElementById("skat-mode-computer").listeners.click();
+    assert.equal(requests.filter(request => request.url === "/api/skat/login").length, 0);
+    assert.deepEqual(JSON.parse(requests.find(request => request.url === "/api/skat/computer/model").init.body), {
+        CurrentPlayerName: "TEXT_YOU", ComputerPlayerName1: "TEXT_COMPUTER_1", ComputerPlayerName2: "TEXT_COMPUTER_2",
+    });
+    const cardButtons = findAll(document.body, element =>
+        element.tag === "button" && element.children.some(child => child.className === "playing-card"));
+    assert.equal(cardButtons.length, 10);
+    assert.deepEqual(cardButtons.map(button => button.children[0].alt),
+        cards.map(card => `TEXT_HEARTS TEXT_${card.value.toUpperCase()}`));
+    assert.ok(cardButtons.every(button => button.attributes["aria-label"] === button.children[0].alt));
+    const hand = document.getElementById("c2");
+    assert.equal(hand.checked, true);
+    assert.equal(hand.disabled, true);
+    assert.equal(find(document.body, element => element.htmlFor === hand.id).textContent, "TEXT_HAND");
+    assert.equal(document.getElementById("r1").value, "Grand");
+    assert.equal(document.getElementById("r1").checked, true);
+    assert.equal(document.getElementById("r1").disabled, true);
+    assert.equal(find(document.body, element => element.attributes["aria-current"] === "true").textContent, "TEXT_YOU");
+
+    cardButtons[1].listeners.click();
+    assert.equal(requests.filter(request => request.url === "/api/skat/computer/playcard").length, 0);
+    cardButtons[0].listeners.click();
+    const plays = requests.filter(request => request.url === "/api/skat/computer/playcard");
+    assert.equal(plays.length, 1);
+    assert.deepEqual(JSON.parse(plays[0].init.body), { Card: 0, CurrentPlayerName: "TEXT_YOU", InternalState: "initial" });
+
+    const panel = () => document.getElementById("skat-options");
+    const toggle = () => document.getElementById("skat-options-toggle");
+    const refresh = () => document.getElementById("sortoption").listeners.click();
+    assert.equal(toggle().attributes["aria-expanded"], "false");
+    assert.equal(panel().className, "accordion-collapse collapse");
+    assert.equal(toggle().textContent, "LABEL_OPTIONS · TEXT_GRAND · TEXT_HAND");
+    assert.equal(find(document.body, element => element.textContent === "GAME_VALUE"), undefined);
+
+    gameModel.skatTable.gameCounter = 2;
+    gameModel.skatTable.gameStarted = false;
+    gameModel.skatTable.actions = [{ name: "Say18", descriptionLabel: "BID_18" }];
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "true");
+    assert.equal(panel().className, "accordion-collapse collapse show");
+    const bid = find(document.body, element => element.value === "Say18");
+    assert.ok(bid);
+    assert.equal(find(panel(), element => element === bid), undefined);
+    assert.ok(find(panel(), element => element.id === "sortoption"));
+    assert.ok(find(panel(), element => element.id === "r1"));
+    const valueHelper = find(panel(), element => element.textContent === "GAME_VALUE");
+    assert.ok(valueHelper);
+    assert.equal(valueHelper.parent.children[0], valueHelper);
+    assert.equal(findAll(document.body, element => element.textContent === "GAME_VALUE").length, 1);
+
+    panel().listeners["hide.bs.collapse"]();
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "false");
+    panel().listeners["show.bs.collapse"]();
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "true");
+
+    gameModel.skatTable.gameStarted = true;
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "false");
+    assert.equal(find(document.body, element => element.textContent === "GAME_VALUE"), undefined);
+    panel().listeners["show.bs.collapse"]();
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "true");
+    panel().listeners["hide.bs.collapse"]();
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "false");
+
+    gameModel.skatTable.gameCounter = 3;
+    gameModel.skatTable.gameStarted = false;
+    refresh();
+    assert.equal(toggle().attributes["aria-expanded"], "true");
+    const refreshAsSpectator = document.getElementById("sortoption").listeners.click;
+    gameModel.skatTable.player = undefined;
+    refreshAsSpectator();
+    assert.equal(panel(), undefined);
 });
