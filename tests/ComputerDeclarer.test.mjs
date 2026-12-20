@@ -125,7 +125,7 @@ test("computer declarer picks up two cards, discards two, starts and the forehan
     assert.deepEqual(selectedGames, [{ type: "Color", color: "Clubs" }, { type: "Color", color: "Hearts" }]);
     assert.equal(stitch.length, 1);
     assert.equal(currentPlayer, human);
-    const find = element => element.className === "app-version" ? element : element.children.map(find).find(Boolean);
+    const find = element => element.className === "text-body-secondary" ? element : element.children.map(find).find(Boolean);
     const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-    assert.equal(find(document.body).textContent, `HEADER_SKAT ${version}`);
+    assert.equal(find(document.body).textContent, `HEADER_SKAT v${version}`);
 });
