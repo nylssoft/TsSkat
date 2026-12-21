@@ -721,12 +721,10 @@ export const skatengine = (() => {
     const getComputerPlayScoreHinterhand = (am, card) => {
         const game = am.game;
         const forced = isForcedCard(game, am.firstCard, card);
-        const cardOrder = getCardOrder(card);
         const cardScore = getCardScore(card);
         const trump = isTrump(game, card);
-        const highestCardOrder = getHighestCardOrder([am.firstCard, am.secondCard]);
-        const canTakeOver = forced && cardOrder > highestCardOrder && (isTrump(game, am.firstCard) || !isTrump(game, am.secondCard)) ||
-            !forced && trump && (!isTrump(game, am.secondCard) || cardOrder > getCardOrder(am.secondCard));
+        const winner = beatsCard(game, am.firstCard, am.secondCard, am.firstCard) ? am.secondCard : am.firstCard;
+        const canTakeOver = beatsCard(game, am.firstCard, card, winner);
         let score = 0;
         if (am.stitchOwnerPosition != am.gamePlayerPosition) {
             score += (trump && !forced) ? 20 : 50;
