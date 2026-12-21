@@ -22,7 +22,8 @@ Declarers use a separate trick-taking strategy for suit and Grand games.
 When leading, they favor drawing trumps if their trump holding is likely longer
 than either opponent's, while considering the risk to high-point cards. When
 opponents have no trumps left, drawing trumps is no longer prioritized. Null
-players instead try to avoid tricks.
+players instead try to avoid tricks. A defender playing third compares possible
+captures against the card actually winning the trick, ignoring off-suit discards.
 
 During a computer game, the client records successful plays in order with the
 player's name, and infers void suits and trumps from failures to follow suit.
@@ -57,6 +58,69 @@ origin; without it, the existing saved-language and browser-language fallbacks a
 
 Run `npm test` for the tests, `npm run typecheck` to type-check the source and
 `npm run build` to generate the static site in `dist`.
+
+### Offline history validation
+
+Run `npm run validate:histories -- "C:\\path\\to\\skat-game-histories.json"` on a
+local MynaAPIServer history export. Keep the export outside the repository: even
+without names, games may allow players to be identified. The command does not
+write or transmit the data and prints aggregate counts only. It exits with 0 if
+all records validate, 1 if any records are invalid, and 2 for input errors.
+
+The validator supports legacy contract text and current contract labels. It checks
+the deal, declarer and discards, card identities, legal following, player order,
+trick winners, Null early termination, and the declarer's card-point total for
+30-play games. `complete` means 30 recorded plays passed those checks;
+`incomplete` means a recorded prefix passed, not that its outcome was verified.
+`noContract` covers passed-out histories with no plays. The first leader's seat,
+bids, game value, and outcomes of shortened games cannot be fully verified from
+these records. Validation alone does not prove a move is optimal or make the
+full hidden deal appropriate input to the live computer player.
+
+### Offline development baseline
+
+Run `npm run evaluate:histories -- "C:\\path\\to\\skat-game-histories.json"`.
+The command validates every record and assigns complete games to development or
+holdout by a versioned hash of the deal (nominally 80/20). Duplicate deals stay
+in the same split even if names, hand order or export order change. The holdout
+is counted but never evaluated by this command. Short, passed-out and invalid
+histories are counted separately; invalid records give exit code 1. Input or
+engine failures give exit code 2.
+
+Only development games are replayed. At each decision the engine receives the
+acting player's current hand, legal cards, contract, public previous plays and
+current trick. A declarer who picked up the skat also knows their discards; a
+defender or Hand declarer does not. Tie-breaking uses a reproducible seed from
+player-visible information only; the engine's own sampling remains unchanged.
+The command outputs aggregate decisions, forced choices, matches and unforced
+matches overall and by role, contract and trick position, plus risk-estimation
+fallback warnings. `unforcedMatches / (decisions - forced)` is agreement on
+choices with alternatives, not win rate or a measure of optimality. No simulated
+outcomes, calibrated risk accuracy or holdout performance are reported. This
+is offline historical move agreement, not a head-to-head strength benchmark.
+
+### Next steps for computer-play evaluation
+
+1. Test the current defender change in actual games before making further
+   strategy changes.
+2. Build an offline matched-deal simulator using validated development games.
+   Start from the recorded deal, contract and, where applicable, the declarer's
+   recorded discards. Simulate legal play to a valid conclusion, including Null
+   termination. The simulator may use the full deal to enforce rules and score
+   games, but each player must receive only information available to that player.
+   Bidding and skat selection are outside this first evaluation.
+3. Test legality, scoring, reproducibility and hidden-information boundaries.
+   Keep the input export local and outside source control.
+4. Compare a fixed baseline engine with a candidate on the same deals and in the
+   same roles, separately testing declarer and defender changes while holding
+   the other players' strategies fixed. Record engine versions, deal selection
+   and random seeds so comparisons can be reproduced.
+5. Report paired outcome differences, including declarer wins and card points,
+   with sample sizes and uncertainty. Historical move agreement is diagnostic,
+   not a substitute for simulated outcomes or proof of playing strength.
+6. Use development games to investigate and tune improvements. Freeze the
+   candidate and evaluation protocol before evaluating the reserved holdout;
+   avoid tuning on holdout results.
 
 The UI uses bundled Bootstrap 5 styles, responsive grid/flex layouts, and native
 dialogs styled with Bootstrap, following TsMynaPortal's standard controls.
