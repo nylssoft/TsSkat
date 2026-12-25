@@ -5,7 +5,8 @@ let debugMode = false;
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
     const response = await fetch(url, init);
     if (!response.ok) {
-        if (response.headers.get("content-type")?.includes("application/json")) {
+        const contentType = response.headers.get("content-type");
+        if (contentType?.includes("application/json") || contentType?.includes("application/problem+json")) {
             const error: unknown = await response.json();
             if (typeof error === "object" && error !== null && "title" in error && typeof error.title === "string") {
                 throw new Error(error.title);

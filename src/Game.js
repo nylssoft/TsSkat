@@ -5,6 +5,7 @@ import { matchesPortalUsername, portalLoginMessage } from './PortalLogin';
 import { gameModeMessage } from './GameMode';
 import { getHelpText } from './Help';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import 'bootstrap-icons/font/bootstrap-icons.css';
 import './Game.css';
 
 const assets = import.meta.glob('./assets/**/*.{gif,png}', { eager: true, query: '?url', import: 'default' });
@@ -334,9 +335,10 @@ export const skat = (() => {
         });
         const header = controls.createDiv(dialog, "d-flex align-items-center justify-content-between gap-2 mb-3");
         controls.create(header, "h2", "h5 mb-0", title);
-        const close = controls.createButton(header, _T("BUTTON_BACK"), onClose, undefined, "btn btn-outline-secondary");
-        close.setAttribute("aria-label", _T("BUTTON_BACK"));
+        const close = controls.createButton(header, _T("BUTTON_CLOSE"), onClose, undefined, "btn btn-outline-secondary");
+        close.setAttribute("aria-label", _T("BUTTON_CLOSE"));
         dialog.showModal();
+        close.focus();
         return dialog;
     };
 
@@ -421,19 +423,22 @@ export const skat = (() => {
             render();
         });
         let divPage = controls.createDiv(divReservations);
-        let divHeader = controls.createDiv(divPage, "d-flex flex-wrap align-items-center gap-2 mb-3");
-        divHeader.textContent = _T("INFO_TABLE_RESERVATIONS");
         if (currentUser) {
-            controls.createImageButton(divHeader, _T("BUTTON_ADD_RESERVATION"), () => btnReserve_click(divPage), asset("buttons/list-add-4.png"), 32);
+            let divHeader = controls.createDiv(divPage, "d-flex justify-content-end mb-3");
+            controls.createIconButton(divHeader, _T("BUTTON_ADD_RESERVATION"), () => btnReserve_click(divPage), "plus-lg");
         }
+        const list = controls.create(divPage, "ul", "list-group");
         reservations.forEach(r => {
             let dd = new Date(r.reservedUtc);
             let daystr = utils.format_date(dd, { "month": "numeric", "day": "numeric" });
             let h = dd.getHours() + r.duration / 60;
-            let txt = `${daystr} ${dd.getHours()}-${h} ${r.players.join(", ")}`;
-            let divReservation = controls.create(divPage, "p", undefined, txt);
+            const divReservation = controls.create(list, "li", "list-group-item d-flex align-items-center justify-content-between gap-3");
+            const details = controls.createDiv(divReservation, "flex-grow-1 text-break");
+            controls.createDiv(details, "fw-semibold").textContent = `${daystr} ${dd.getHours()}-${h}`;
+            controls.createDiv(details, "text-body-secondary").textContent = r.players.join(", ");
             if (currentUser && (currentUser.name == r.reservedBy || currentUser.roles.includes("skatadmin"))) {
-                controls.createImageButton(divReservation, _T("BUTTON_CANCEL_RESERVATION"), () => {
+                const actions = controls.createDiv(divReservation, "flex-shrink-0");
+                controls.createIconButton(actions, _T("BUTTON_CANCEL_RESERVATION"), () => {
                     const reservationId = r.id;
                     let token = utils.get_authentication_token();
                     disablePollState();
@@ -448,34 +453,32 @@ export const skat = (() => {
                             btnShowReservations_click();
                         },
                         handleError);
-                }, asset("buttons/list-remove-4.png"), 32);
+                }, "dash-lg");
             }
-        });
-        controls.createButton(divPage, _T("BUTTON_OK"), () => {
-            showReservations = false;
-            render();
         });
     };
 
     const renderCalendar = (parent, month, year) => {
         controls.removeAllChildren(parent);
         let today = new Date();
+        const currentMonth = today.getFullYear() * 12 + today.getMonth();
+        const displayedMonth = year * 12 + month;
         let date = new Date(year, month);
         let firstDay = (date.getDay() + 6) % 7;
         let daysInMonth = 32 - new Date(year, month, 32).getDate();
         let table = createTable(parent);
         let caption = controls.create(table, "caption");
-        controls.createSpan(caption, undefined, utils.format_date(date, { year: "numeric", month: "long" }));
-        if (today.getMonth() < month) {
-            controls.createImageButton(caption, _T("BUTTON_PREV_MONTH"),
-                () => btnPreviousMonth_click(parent, year, month),
-                asset("buttons/arrow-left-2.png"), 16);
-        }
-        if (today.getMonth() == month) {
-            controls.createImageButton(caption, _T("BUTTON_NEXT_MONTH"),
-                () => btnNextMonth_click(parent, year, month),
-                asset("buttons/arrow-right-2.png"), 16);
-        }
+        const monthNavigation = controls.createDiv(caption, "d-flex align-items-center justify-content-between gap-2");
+        const previousMonth = controls.createIconButton(monthNavigation, _T("BUTTON_PREV_MONTH"),
+            () => btnPreviousMonth_click(parent, year, month),
+            "chevron-left");
+        previousMonth.disabled = displayedMonth <= currentMonth;
+        controls.createSpan(monthNavigation, "flex-grow-1 text-center",
+            utils.format_date(date, { year: "numeric", month: "long" }));
+        const nextMonth = controls.createIconButton(monthNavigation, _T("BUTTON_NEXT_MONTH"),
+            () => btnNextMonth_click(parent, year, month),
+            "chevron-right");
+        nextMonth.disabled = displayedMonth >= currentMonth + 1;
         let theader = controls.create(table, "thead");
         let tr = controls.create(theader, "tr");
         let th = controls.create(tr, "th", undefined, _T("COLUMN_MON"));
@@ -1985,7 +1988,6 @@ export const skat = (() => {
             controls.create(contentDiv, "p", "small text-body-secondary mt-3 mb-2",
                 `${_T("TEXT_COPYRIGHT_YEAR")} ${_T("COPYRIGHT")}`);
             mdDiv.innerHTML = getHelpText(utils.get_locale());
-            controls.createButton(contentDiv, _T("BUTTON_OK"), () => onUpdateHelp(false)).focus();
         }
     };
 

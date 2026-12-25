@@ -68,6 +68,22 @@ test("reports API errors to the caller", async t => {
     assert.equal(message, "503 Unavailable");
 });
 
+test("preserves reservation validation messages from JSON and Problem Details responses", async t => {
+    for (const contentType of ["application/json", "application/problem+json; charset=utf-8"]) {
+        await t.test(contentType, async t => {
+            t.mock.method(globalThis, "fetch", async () => Response.json(
+                { title: "ERROR_RESERVATION_REQUIREMENT", status: 400 },
+                { status: 400, statusText: "Bad Request", headers: { "content-type": contentType } },
+            ));
+            t.mock.method(console, "error", () => {});
+            const message = await new Promise(resolve => utils.fetch_api_call(
+                "/api/skat/reservation", { method: "POST" }, () => resolve("unexpected success"), resolve,
+            ));
+            assert.equal(message, "ERROR_RESERVATION_REQUIREMENT");
+        });
+    }
+});
+
 test("uses a complete authenticated session, but not one awaiting a second password", () => {
     window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "token" }));
     assert.equal(utils.get_authentication_token(), "token");

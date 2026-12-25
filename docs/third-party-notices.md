@@ -17,6 +17,7 @@ and notices when redistributing dependencies or build artifacts.
 | Component | Use | License |
 | --- | --- | --- |
 | [Bootstrap](https://getbootstrap.com/) | Responsive layout and standard control styles | [MIT License](https://github.com/twbs/bootstrap/blob/main/LICENSE) |
+| [Bootstrap Icons](https://icons.getbootstrap.com/) | Reservation actions and calendar navigation icons | [MIT License](https://github.com/twbs/icons/blob/main/LICENSE) |
 
 The game and images were migrated from MynaAPIServer. Its notices identify the
 [Open Icon Library](https://sourceforge.net/projects/openiconlibrary) as an

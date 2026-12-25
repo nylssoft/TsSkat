@@ -48,6 +48,13 @@ export const controls = {
         if (action) input.addEventListener("keyup", event => { if (event.key === "Enter") action(); });
         return input;
     },
+    createIconButton(parent: HTMLElement, title: string, action: (button: HTMLButtonElement) => void, icon: "plus-lg" | "dash-lg" | "chevron-left" | "chevron-right"): HTMLButtonElement {
+        const button = this.createButton(parent, "", action, undefined, "btn btn-outline-secondary d-inline-flex align-items-center justify-content-center p-2");
+        button.title = title;
+        button.setAttribute("aria-label", title);
+        this.create(button, "span", `bi bi-${icon} fs-4 lh-1`).setAttribute("aria-hidden", "true");
+        return button;
+    },
     createImageButton(parent: HTMLElement, title: string, action: (button: HTMLButtonElement) => void, image: string, size: number, className?: string): HTMLButtonElement {
         const button = this.create(parent, "button", className || "btn btn-outline-secondary");
         button.type = "button";

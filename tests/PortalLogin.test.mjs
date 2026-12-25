@@ -193,10 +193,20 @@ test("help and reservations use dismissible dialogs; card buttons retain actions
         },
     };
     let tableFull = false;
+    let reservationRecords = [
+        { id: "alice-reservation", reservedUtc: "2026-12-26T18:00:00Z", duration: 120, players: ["Alice", "Bob"], reservedBy: "Alice" },
+        { id: "bob-reservation", reservedUtc: "2026-12-27T18:00:00Z", duration: 120, players: ["Bob", "Carol"], reservedBy: "Bob" },
+    ];
     utils.fetch_api_call = (url, init, resolve, reject) => {
         requests.push({ url, init });
-        if (url === "/api/skat/model") resolve({ state: 1, allUsers: tableFull ? [...players, { name: "Dave" }] : [], isTableFull: tableFull });
-        else if (url === "/api/skat/reservation") resolve([]);
+        if (url === "/api/pwdman/user") resolve({ name: "Alice", roles: [] });
+        else if (url === "/api/skat/model") resolve({ state: 1, allUsers: tableFull ? [...players, { name: "Dave" }] : [], isTableFull: tableFull });
+        else if (url === "/api/skat/reservation") {
+            if (init?.method === "DELETE") {
+                reservationRecords = reservationRecords.filter(record => record.id !== JSON.parse(init.body));
+            }
+            resolve(reservationRecords);
+        }
         else if (url === "/api/skat/computer/model") resolve(gameModel);
         else if (url === "/api/skat/computer/playcard") resolve("after-play");
     };
@@ -214,19 +224,69 @@ test("help and reservations use dismissible dialogs; card buttons retain actions
     assert.equal(prevented, true);
     assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
     find(document.body, element => element.title === "BUTTON_HELP").listeners.click();
+    const reopenedHelp = find(document.body, element => element.tag === "dialog");
+    assert.equal(findAll(reopenedHelp, element => element.tag === "button" && element.textContent === "BUTTON_CLOSE").length, 1);
+    find(reopenedHelp, element => element.textContent === "BUTTON_CLOSE").listeners.click();
+    assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
+    find(document.body, element => element.title === "BUTTON_HELP").listeners.click();
     find(document.body, element => element.tag === "dialog").listeners.keydown({ key: "Escape", preventDefault() {} });
     assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
 
+    window.sessionStorage.setItem("pwdman-state", JSON.stringify({ token: "reservation-token" }));
+    skat.renderInit();
     document.getElementById("skat-mode-multiplayer").listeners.click();
     find(document.body, element => element.textContent === "BUTTON_RESERVATIONS").listeners.click();
-    const reservations = find(document.body, element => element.tag === "dialog");
+    let reservations = find(document.body, element => element.tag === "dialog");
     assert.equal(reservations.open, true);
-    find(reservations, element => element.textContent === "BUTTON_BACK").listeners.click();
+    assert.equal(findAll(reservations, element => element.tag === "button" && element.textContent === "BUTTON_CLOSE").length, 1);
+    assert.equal(find(reservations, element => element.textContent === "BUTTON_OK"), undefined);
+    const reservationRows = findAll(reservations, element => element.tag === "li");
+    assert.equal(reservationRows.length, 2);
+    assert.equal(reservationRows[0].children[0].children[1].textContent, "Alice, Bob");
+    assert.match(reservationRows[0].className, /gap-3/);
+    const removeReservation = find(reservationRows[0], element => element.title === "BUTTON_CANCEL_RESERVATION");
+    assert.equal(removeReservation.parent.className, "flex-shrink-0");
+    assert.equal(find(reservationRows[1], element => element.title === "BUTTON_CANCEL_RESERVATION"), undefined);
+    removeReservation.listeners.click();
+    const deletion = requests.find(request => request.init?.method === "DELETE");
+    assert.equal(JSON.parse(deletion.init.body), "alice-reservation");
+    assert.equal(deletion.init.headers.token, "reservation-token");
+    reservations = find(document.body, element => element.tag === "dialog");
+    assert.equal(findAll(reservations, element => element.tag === "li").length, 1);
+    const NativeDate = globalThis.Date;
+    globalThis.Date = class extends NativeDate {
+        constructor(...args) { super(...(args.length ? args : [2026, 11, 25])); }
+    };
+    try {
+        const addReservation = find(reservations, element => element.title === "BUTTON_ADD_RESERVATION");
+        assert.equal(addReservation.attributes["aria-label"], "BUTTON_ADD_RESERVATION");
+        assert.equal(addReservation.children[0].attributes["aria-hidden"], "true");
+        addReservation.listeners.click();
+        const previousMonth = () => find(reservations, element => element.title === "BUTTON_PREV_MONTH");
+        const nextMonth = () => find(reservations, element => element.title === "BUTTON_NEXT_MONTH");
+        assert.equal(previousMonth().attributes["aria-label"], "BUTTON_PREV_MONTH");
+        assert.equal(nextMonth().attributes["aria-label"], "BUTTON_NEXT_MONTH");
+        assert.equal(previousMonth().disabled, true);
+        assert.equal(nextMonth().disabled, false);
+        assert.match(find(reservations, element => element.tag === "span" && /2026/.test(element.textContent)).textContent, /2026/);
+        nextMonth().listeners.click();
+        assert.equal(previousMonth().disabled, false);
+        assert.equal(nextMonth().disabled, true);
+        assert.match(find(reservations, element => element.tag === "span" && /2027/.test(element.textContent)).textContent, /2027/);
+        previousMonth().listeners.click();
+        assert.equal(previousMonth().disabled, true);
+        assert.equal(nextMonth().disabled, false);
+    } finally {
+        globalThis.Date = NativeDate;
+    }
+    find(reservations, element => element.textContent === "BUTTON_CLOSE").listeners.click();
     assert.equal(find(document.body, element => element.tag === "dialog"), undefined);
     tableFull = true;
     find(document.body, element => element.textContent === "BUTTON_BACK").listeners.click();
     assert.equal(document.getElementById("username-id"), undefined);
 
+    window.sessionStorage.removeItem("pwdman-state");
+    skat.renderInit();
     document.getElementById("skat-mode-computer").listeners.click();
     assert.equal(requests.filter(request => request.url === "/api/skat/login").length, 0);
     assert.deepEqual(JSON.parse(requests.find(request => request.url === "/api/skat/computer/model").init.body), {
